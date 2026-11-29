@@ -1,6 +1,6 @@
 {
   "name": "@blueberrycongee/wuu-desktop",
-  "version": "2026.1129.0",
+  "version": "2026.1129.1",
   "description": "Desktop app for the Wuu AI coding agent",
   "author": "Andy wu <lpageo@163.com>",
   "private": true,
@@ -159,7 +159,9 @@
       "out/renderer/assets/KaTeX_*.woff2"
     ],
     "mac": {
-      "asarUnpack": ["out/renderer/assets/**/*"],
+      "asarUnpack": [
+        "out/renderer/assets/**/*"
+      ],
       "category": "public.app-category.developer-tools",
       "icon": "build/icon.icns",
       "target": [
