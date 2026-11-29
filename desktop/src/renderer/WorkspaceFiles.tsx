@@ -611,13 +611,15 @@ export function WorkspaceFilePreview({
   useLayoutEffect(() => {
     selectedFileKeyRef.current = selectedFileKey;
     exportGenerationRef.current += 1;
+    setExporting(false);
     return () => { exportGenerationRef.current += 1; };
   }, [selectedFileKey, service]);
   useEffect(() => {
-    setExporting(false);
+    // Rebinding the provider revalidates the same resource in place. Clearing
+    // here on a rebind would detach the reader during a workspace switch.
     setPreview({ loading: true });
     editorViewStateRef.current = null;
-  }, [service, selectedFileKey]);
+  }, [selectedFileKey]);
 
   useEffect(() => {
     if (!active || !selectedWorkspaceFilePath || !activeContext?.cwd) return;
