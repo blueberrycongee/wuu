@@ -141,7 +141,7 @@ export const enUS = {
   "responseSelection.remove": "Remove quote",
   "responseSelection.editComment": "Edit comment",
   "responseSelection.askSide": "Ask in side chat",
-  "responseSelection.optionalComment": "Add a comment (optional)",
+  "responseSelection.optionalComment": "Add an optional comment…",
   "responseSelection.actions": "Selected response actions",
   "responseSelection.quote": "Quote",
   "responseSelection.countOne": "{count} quote",

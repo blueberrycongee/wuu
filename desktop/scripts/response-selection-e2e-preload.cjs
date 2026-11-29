@@ -25,6 +25,10 @@ const listeners = new Set();
 ipcRenderer.on("selection:server-event", (_event, event) => {
   for (const listener of listeners) listener(event);
 });
+const dictationListeners = new Set();
+function emitDictation(event) {
+  for (const listener of dictationListeners) listener(event);
+}
 const projectList = () => ({ projects: [project], active_context: { kind: "project", project_id: project.id, cwd } });
 function record(method, args) {
   ipcRenderer.send("selection:bridge-call", { method, args });
@@ -36,9 +40,16 @@ function acceptUserMessage(threadID, turn, sourceID, text, contentParts) {
     message: { method: "item/completed", params: { thread_id: threadID, turn_id: turn.id, item } } });
 }
 contextBridge.exposeInMainWorld("wuu", withDefaultShell({
+  dictation: {
+    start: async sessionId => emitDictation({ sessionId, type: "state", state: "listening" }),
+    stop: async sessionId => emitDictation({ sessionId, type: "result", text: "Dictated comment", is_final: true }),
+    cancel: async sessionId => emitDictation({ sessionId, type: "cancelled" }),
+    onEvent: listener => { dictationListeners.add(listener); return () => dictationListeners.delete(listener); },
+  },
   initialize: async () => ({ protocol_version: "e2e", general_settings: settings, provider: "e2e", model: "mock-selection", workspace_root: cwd, providers: [{ name: "e2e", type: "mock", model: "mock-selection", connection_locked: true, api_key_configured: true }] }),
   listProjects: async () => projectList(), selectProject: async () => projectList(),
   updateGeneralSettings: async value => ({ general_settings: settings = { ...settings, ...value } }),
+  getSessionOrganization: async () => ({ organization: { folders: [] } }),
   getBuildInfo: async () => ({ desktop: { version: "selection-e2e", date: now } }),
   listThreads: async () => ({ threads }), listAllThreads: async () => ({ threads }), listArchivedThreads: async () => ({ threads: [] }),
   startThread: async () => ({ thread: threads[0] }),

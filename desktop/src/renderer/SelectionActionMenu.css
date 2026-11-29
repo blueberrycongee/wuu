@@ -36,11 +36,20 @@
 .selection-action-menu-controls > button:disabled:hover { background: transparent; }
 .selection-action-menu-controls > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .selection-action-menu-commenting {
-  width: min(360px, calc(100vw - 16px));
+  width: min(22em, calc(100vw - 16px));
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
 }
-.selection-action-menu-commenting .selection-action-menu-controls { align-items: flex-end; flex-wrap: nowrap; gap: var(--space-2); }
+.selection-comment-editor {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.selection-comment-editor > .composer-dictation-recording { flex: 1; }
+.selection-comment-editor .composer-dictation-button::before { background: transparent; }
+.selection-comment-editor .composer-dictation-button svg,
+.selection-action-comment-submit svg { width: var(--icon-size-sm); height: var(--icon-size-sm); }
 .selection-action-comment-input {
   flex: 1 1 0;
   box-sizing: border-box;
@@ -62,22 +71,31 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.selection-comment-editor .selection-action-comment-input:focus-visible { outline: none; }
 .selection-action-comment-input::placeholder { color: var(--ink-tertiary); }
 .selection-action-menu-commenting:has(.selection-action-comment-input:focus-visible) {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.selection-action-menu-controls > .selection-action-comment-submit {
+.selection-action-comment-submit {
+  display: grid;
+  place-items: center;
+  width: var(--control-row-height);
+  height: var(--control-row-height);
+  padding: 0;
+  border: 0;
+  cursor: pointer;
   flex: 0 0 auto;
   border-radius: var(--radius-pill);
   background: var(--ink);
   color: var(--paper);
 }
-.selection-action-menu-controls > .selection-action-comment-submit:hover { background: var(--ink-strong); }
-.selection-action-menu-controls > .selection-action-comment-submit:disabled { background: var(--surface-3); color: var(--ink-muted); }
+.selection-action-comment-submit:hover { background: var(--ink-strong); }
+.selection-action-comment-submit:disabled { background: var(--surface-3); color: var(--ink-muted); }
 .selection-action-menu-status { margin: 6px var(--space-2) 2px; overflow-wrap: anywhere; }
 @media (pointer: coarse) {
   .selection-action-menu-controls > button { min-height: 44px; }
+  .selection-comment-editor button { min-width: 44px; min-height: 44px; }
 }
 @container style(--motion-reduced: 1) {
   .selection-action-menu { animation: none; }

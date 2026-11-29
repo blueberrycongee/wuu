@@ -23,6 +23,10 @@ draft. Clicking elsewhere returns control to that page. With the mascot focused,
 
 Open a side chat from **+ → New side chat** in the right workspace panel, with `/side`, or by choosing **Ask in side chat** on a file or assistant reply selection. Enter `/side your question` to open a new tab and send the question immediately.
 
+Select text in an assistant reply and choose **Quote** to add it to the current conversation. Leave the comment empty, type one, or use the microphone on desktops that support dictation. Click the checkmark or press **Enter** to confirm. **Shift + Enter** adds a line break. Before sending, open the quote count above the composer to review the excerpts. Use the pencil to edit a comment or the trash button to remove a single quote. Press **Esc** while editing to discard that edit.
+
+Choosing **Ask in side chat** again adds the selection to the current side draft. If you are viewing another tool, it uses the most recently active open side chat for this main conversation. A new page or the absence of an open side chat starts a fresh draft. You can collect several passages before sending.
+
 The first send creates a conversation with the main conversation's engine, model, permissions, and history through its last completed reply. The main conversation can keep running. If it has yet to complete a reply, the side chat starts with an empty history. Inherited context is collapsed at the top of the side chat.
 
 Each main conversation can have several side chat tabs. Closing a tab preserves saved history and background replies. Open **+** to return to a saved chat. To find it in the main list and search, choose **Move to main conversations** in the tab menu or saved chat list. Promoted conversations show the inherited history and remain independent of the original conversation.

@@ -139,7 +139,7 @@ export const zhCN = {
   "responseSelection.remove": "移除引用",
   "responseSelection.editComment": "编辑批注",
   "responseSelection.askSide": "在侧边聊天中提问",
-  "responseSelection.optionalComment": "添加批注（可选）",
+  "responseSelection.optionalComment": "添加可选批注…",
   "responseSelection.actions": "所选回复操作",
   "responseSelection.quote": "引用",
   "responseSelection.countOne": "{count} 条引用",

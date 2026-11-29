@@ -346,7 +346,9 @@ export function AssistantResponseArticle({ turnID, itemID, children, ...props }:
     document.addEventListener("pointerup", up);
     document.addEventListener("keydown", key);
     document.addEventListener("visibilitychange", clear);
-    window.addEventListener("blur", clear);
+    // The native microphone permission dialog can blur an open comment editor.
+    const blur = () => { if (!toolbarRef.current?.querySelector(".selection-comment-editor")) clear(); };
+    window.addEventListener("blur", blur);
     window.addEventListener("resize", clear);
     document.addEventListener("scroll", scroll, true);
     clear();
@@ -357,7 +359,7 @@ export function AssistantResponseArticle({ turnID, itemID, children, ...props }:
       document.removeEventListener("pointerup", up);
       document.removeEventListener("keydown", key);
       document.removeEventListener("visibilitychange", clear);
-      window.removeEventListener("blur", clear);
+      window.removeEventListener("blur", blur);
       window.removeEventListener("resize", clear);
       document.removeEventListener("scroll", scroll, true);
     };
