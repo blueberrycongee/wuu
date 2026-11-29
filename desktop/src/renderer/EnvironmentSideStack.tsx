@@ -23,8 +23,6 @@ export function EnvironmentSideStack({
   activeMenu,
   running,
   pullRequestDisabledReason,
-  rightPanelFilePath,
-  onCloseFilePreview,
   onSetActiveMenu,
   onClose,
   onOpenReview,
@@ -44,13 +42,6 @@ export function EnvironmentSideStack({
   activeMenu: EnvironmentPanelMenu;
   running: boolean;
   pullRequestDisabledReason: string;
-  /**
-   * Absolute path of the file the right panel should preview. When set
-   * together with `activeMenu === "file"`, the panel swaps to a file
-   * viewer; `onCloseFilePreview` returns it to the default environment view.
-   */
-  rightPanelFilePath?: string;
-  onCloseFilePreview?: () => void;
   onSetActiveMenu: (menu: EnvironmentPanelMenu) => void;
   onClose: () => void;
   onOpenReview: () => void;
@@ -87,8 +78,6 @@ export function EnvironmentSideStack({
         activeMenu={activeMenu}
         running={running}
         pullRequestDisabledReason={pullRequestDisabledReason}
-        rightPanelFilePath={rightPanelFilePath}
-        onCloseFilePreview={onCloseFilePreview}
         onSetActiveMenu={onSetActiveMenu}
         onClose={onClose}
         onOpenReview={onOpenReview}

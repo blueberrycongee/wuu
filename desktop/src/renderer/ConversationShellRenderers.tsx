@@ -493,8 +493,6 @@ export type ConversationSidePanelsProps = {
   onOpenReview: () => void;
   onOpenCommit: () => void;
   onOpenPullRequest: () => void;
-  rightPanelFilePath?: string;
-  onCloseFilePreview: () => void;
 };
 
 export const ConversationSidePanels = memo(function ConversationSidePanels({
@@ -516,8 +514,6 @@ export const ConversationSidePanels = memo(function ConversationSidePanels({
   onOpenReview,
   onOpenCommit,
   onOpenPullRequest,
-  rightPanelFilePath,
-  onCloseFilePreview,
 }: ConversationSidePanelsProps): JSX.Element {
   return (
     <>
@@ -540,8 +536,6 @@ export const ConversationSidePanels = memo(function ConversationSidePanels({
         onOpenReview={onOpenReview}
         onOpenCommit={onOpenCommit}
         onOpenPullRequest={onOpenPullRequest}
-        rightPanelFilePath={rightPanelFilePath}
-        onCloseFilePreview={onCloseFilePreview}
       />
 
     </>

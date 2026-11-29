@@ -446,9 +446,6 @@ export function App({ application, slots, shellPluginId }: {
     useState(false);
   const [environmentPanelMenu, setEnvironmentPanelMenu] =
     useState<EnvironmentPanelMenu>(null);
-  const [rightPanelFilePath, setRightPanelFilePath] = useState<
-    string | undefined
-  >(undefined);
   const focusedWorkspace = navigationWorkspace.workspaces.find(workspace => workspace.id === navigationWorkspace.focusedWorkspaceId);
   const focusedWorkspaceContext: RuntimeContext | undefined = focusedWorkspace
     ? { kind: "project", project_id: focusedWorkspace.id, cwd: focusedWorkspace.path } : undefined;
@@ -526,7 +523,6 @@ export function App({ application, slots, shellPluginId }: {
   );
   const environmentToggleRef = useRef<HTMLButtonElement>(null);
   const environmentPanelRef = useRef<HTMLDivElement>(null);
-  const workspaceHasDirtyFilesRef = useRef(false);
   const lastFocusOutsideWorkspaceRef = useRef<{
     element: HTMLElement;
     owner: string;
@@ -536,20 +532,6 @@ export function App({ application, slots, shellPluginId }: {
     open: false,
   });
   const currentSessionTab = tabs.items.find(tab => tab.id === tabs.activeTabId);
-
-  useEffect(() => {
-    const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
-      if (!workspaceHasDirtyFilesRef.current) {
-        return;
-      }
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => {
-      window.removeEventListener("beforeunload", handleBeforeUnload);
-    };
-  }, []);
 
   const workspaceFocusOwner = JSON.stringify([
     activeContext ? runtimeContextKey(activeContext) : "",
@@ -1260,9 +1242,6 @@ export function App({ application, slots, shellPluginId }: {
   ): void => {
     openWorkspaceBrowserOrExternal(url, modifiers, openWorkspaceBrowser);
   });
-  const rememberWorkspaceDirtyFiles = useStableCallback((dirty: boolean): void => {
-    workspaceHasDirtyFilesRef.current = dirty;
-  });
   const sidebarThreads = navigationWorkspace.threads;
   // The Environment panel's git actions (branch switch / commit / PR) mutate the
   // active session's working tree, so they are gated on that tree being busy —
@@ -1363,11 +1342,6 @@ export function App({ application, slots, shellPluginId }: {
       setEnvironmentPanelMenu(null);
     }
   }, [environmentPanelMenu, environmentPanelVisible]);
-
-  const handleCloseFilePreview = useCallback((): void => {
-    setRightPanelFilePath(undefined);
-    setEnvironmentPanelMenu(null);
-  }, []);
 
   // Read state follows visible completed content, not unrelated snapshot publications.
   const viewedThread = navigationWorkspace.threads.find(thread => thread.id === activeThreadID);
@@ -1480,7 +1454,6 @@ export function App({ application, slots, shellPluginId }: {
     open: rightPanelOpen,
     present: rightPanelOpen || rightPanelAnimating,
     prewarm: initialized,
-    onDirtyFileTabsChange: rememberWorkspaceDirtyFiles,
     globalized: rightPanelGlobalized,
     conversationTabVisible: rightPanelGlobalized,
     sheetPhase: workspaceSheetPhase,
@@ -1489,7 +1462,7 @@ export function App({ application, slots, shellPluginId }: {
     browserOverlaySuppressed,
     documentComposer: documentComposerVisible,
     pane: conversationWorkspace.activePane,
-  } }), [registerPreviewFocusTarget, settingsOpen, showingWebsite, userSpaceViewActive, workspaceControlsVisible, rightPanelOpen, rightPanelAnimating, initialized, rememberWorkspaceDirtyFiles, rightPanelGlobalized, workspaceSheetPhase, toggleWorkspacePanelGlobalized, rightPanelAutoGlobalized, workspaceRightPanelDockableWithoutSidebar, browserOverlaySuppressed, documentComposerVisible, conversationWorkspace.activePane]);
+  } }), [registerPreviewFocusTarget, settingsOpen, showingWebsite, userSpaceViewActive, workspaceControlsVisible, rightPanelOpen, rightPanelAnimating, initialized, rightPanelGlobalized, workspaceSheetPhase, toggleWorkspacePanelGlobalized, rightPanelAutoGlobalized, workspaceRightPanelDockableWithoutSidebar, browserOverlaySuppressed, documentComposerVisible, conversationWorkspace.activePane]);
   const settingsSlotContext = useMemo(() => ({ layout: {
     browserSettingsAllowed: !poppedOutMode,
     embedded: embeddedSettings,
@@ -1832,8 +1805,6 @@ export function App({ application, slots, shellPluginId }: {
           onOpenReview={reviewOpen}
           onOpenCommit={commitDialogOpen}
           onOpenPullRequest={pullRequestDialogOpen}
-          rightPanelFilePath={rightPanelFilePath}
-          onCloseFilePreview={handleCloseFilePreview}
         />
         <ConversationPresentationLoading scopeRef={conversationPaneRef} getRegions={getMessagePresentationRegions}
           visible={pendingViewSwitch?.visible === true} />

@@ -765,7 +765,7 @@
     {
       "name": "unanchored:workspace.css",
       "synthetic": true,
-      "rows": 210
+      "rows": 206
     },
     {
       "name": "unanchored:wuu-mascot.css",
@@ -2792,9 +2792,6 @@
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-file-image-preview img","prop":"background","variable":"--surface-2","status":"bridged","tokens":["--wuu-color-surface-muted"]},
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-file-image-preview img","prop":"background-color","variable":"--paper","status":"bridged","tokens":["--wuu-color-canvas"]},
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-file-pdf-preview","prop":"background","variable":"--workspace-canvas-bg","status":"bridged","tokens":["--wuu-color-canvas"]},
-    {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-file-preview-header","prop":"border-bottom","variable":"--hairline-soft","status":"bridged","tokens":["--wuu-border-subtle","--wuu-color-text"]},
-    {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-file-preview-header span","prop":"color","variable":"--ink-tertiary","status":"bridged","tokens":["--wuu-color-canvas","--wuu-color-text-muted"]},
-    {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-file-preview-header strong","prop":"color","variable":"--ink","status":"bridged","tokens":["--wuu-color-text"]},
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-file-preview-notice","prop":"border-bottom","variable":"--hairline-soft","status":"bridged","tokens":["--wuu-border-subtle","--wuu-color-text"]},
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-file-preview-notice","prop":"color","variable":"--ink-soft","status":"bridged","tokens":["--wuu-color-text-muted"]},
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-file-tree-drag-handle","prop":"color","variable":"--ink-tertiary","status":"bridged","tokens":["--wuu-color-canvas","--wuu-color-text-muted"]},
@@ -2846,7 +2843,6 @@
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-review-status.deleted","prop":"color","variable":"--danger","status":"bridged","tokens":["--wuu-color-danger"]},
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-right-panel","prop":"background","variable":"--workspace-canvas-bg","status":"bridged","tokens":["--wuu-color-canvas"]},
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-scroll-region","prop":"background","variable":"--workspace-canvas-bg","status":"bridged","tokens":["--wuu-color-canvas"]},
-    {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-tab-dirty-indicator","prop":"background","variable":"--wuu-accent","status":"bridged","tokens":["--wuu-accent","--wuu-color-accent","--wuu-color-text"]},
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-terminal-content","prop":"background","variable":"--workspace-canvas-bg","status":"bridged","tokens":["--wuu-color-canvas"]},
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-terminal-screen","prop":"color","variable":"--ink","status":"bridged","tokens":["--wuu-color-text"]},
     {"anchor":"unanchored:workspace.css","state":"default","file":"workspace.css","selector":".workspace-tool-menu-chevron","prop":"color","variable":"--ink-soft","status":"bridged","tokens":["--wuu-color-text-muted"]},

@@ -204,7 +204,6 @@ type PanelFixtureProps = {
   onOpenTool: (view: WorkspacePanelView) => void;
   onShowTools: () => void;
   onCloseTab: (id: string) => void;
-  onDirtyFileTabsChange?: (dirty: boolean) => void;
   onReorderTabs: (activeID: string, overID: string) => void;
   onOpenFile: (path: string, sourceContext?: RuntimeContext) => void;
   globalized: boolean;
@@ -269,7 +268,7 @@ function WorkspaceRightPanel(props: PanelFixtureProps): JSX.Element {
     open={props.open} covered={props.covered} present={props.present} prewarm={props.prewarm}
     globalized={props.globalized} sheetPhase={props.sheetPhase} onToggleGlobalize={props.onToggleGlobalize}
     canExitGlobalized={props.canExitGlobalized} browserOverlaySuppressed={props.browserOverlaySuppressed}
-    onDirtyFileTabsChange={props.onDirtyFileTabsChange} conversationTabVisible={Boolean(props.conversationTab)}
+    conversationTabVisible={Boolean(props.conversationTab)}
     documentComposer={Boolean(props.focusedComposer)} runtimeControlsRef={props.runtimeControlsRef} pane="primary" />;
 }
 
@@ -670,6 +669,7 @@ describe("WorkspaceRightPanel", () => {
       value: () => ({ width: 1000 }),
     });
 
+    expect(window.localStorage.getItem("wuu.desktop.fileTreeWidth")).toBeNull();
     expect(separator.getAttribute("role")).toBe("separator");
     expect(separator.getAttribute("aria-valuemin")).toBe(String(WORKSPACE_FILE_TREE_MIN_WIDTH));
     expect(separator.getAttribute("aria-valuemax")).toBe(String(WORKSPACE_FILE_TREE_MAX_WIDTH));
@@ -1139,7 +1139,6 @@ describe("WorkspaceRightPanel", () => {
 
   it("closes a readonly file without dirty-state confirmation", async () => {
     const onCloseTab = vi.fn();
-    const onDirtyFileTabsChange = vi.fn();
     const fileTab = workspaceFileViewTab({
       context: {
         kind: "project",
@@ -1157,13 +1156,9 @@ describe("WorkspaceRightPanel", () => {
         activeFileTabID={fileTab.id}
         workspaceContext={fileTab.context}
         onCloseTab={onCloseTab}
-        onDirtyFileTabsChange={onDirtyFileTabsChange}
       />,
     );
     await act(async () => Promise.resolve());
-    expect(onDirtyFileTabsChange).toHaveBeenLastCalledWith(false);
-    expect(container?.querySelector(".workspace-tool-tab.active.dirty")).toBeNull();
-    expect(container?.querySelector(".workspace-tab-dirty-indicator")).toBeNull();
     act(() => {
       container?.querySelector<HTMLButtonElement>(".workspace-tool-tab-close")?.click();
     });

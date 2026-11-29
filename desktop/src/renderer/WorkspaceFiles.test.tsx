@@ -730,13 +730,10 @@ describe("WorkspaceFileTree", () => {
   });
 
   it("keeps text files readonly without exposing edit or save controls", async () => {
-    const onDirtyChange = vi.fn();
     await render(
       <WorkspaceFilePreview
         activeContext={activeContext}
         selectedFilePath="/repo/src/index.ts"
-       
-        onDirtyChange={onDirtyChange}
       />,
     );
 
@@ -745,11 +742,6 @@ describe("WorkspaceFileTree", () => {
     expect(container.querySelector(".workspace-file-editor-toolbar")).toBeNull();
     expect(container.querySelector(".workspace-file-save-button")).toBeNull();
     expect(writeWorkspaceFile).not.toHaveBeenCalled();
-    expect(onDirtyChange).toHaveBeenLastCalledWith({
-      root: "/repo",
-      path: "src/index.ts",
-      dirty: false,
-    });
   });
 
   it("keeps truncated text files readonly", async () => {

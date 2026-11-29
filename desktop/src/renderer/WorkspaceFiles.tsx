@@ -161,12 +161,6 @@ const WORKSPACE_TREE_CSS = `
   }
 `;
 
-export type WorkspaceFileDirtyState = {
-  root?: string;
-  path?: string;
-  dirty: boolean;
-};
-
 export function WorkspaceFileTree({
   activeContext,
   open,
@@ -578,7 +572,6 @@ export function WorkspaceFilePreview({
   running = false,
   threadId,
   onOpenFile,
-  onDirtyChange
 }: {
   active?: boolean;
   activeContext?: PreviewWorkspaceContext;
@@ -589,7 +582,6 @@ export function WorkspaceFilePreview({
   running?: boolean;
   threadId?: string;
   onOpenFile?: (path: string) => void;
-  onDirtyChange?: (state: WorkspaceFileDirtyState) => void;
 }): JSX.Element {
   const { service } = usePreviewContent();
   const { t } = useI18n();
@@ -649,7 +641,6 @@ export function WorkspaceFilePreview({
 
   const isMarkdown = Boolean(file && isMarkdownDocument(file.path));
   const isMarkdownReadingMode = isMarkdown && !selection;
-  const dirtyStatePath = file?.path ?? selectedWorkspaceFilePath;
 
   useLayoutEffect(() => {
     if (!active || !isMarkdownReadingMode || !editorResourceID || !fileScrollRef.current) return;
@@ -669,24 +660,6 @@ export function WorkspaceFilePreview({
       .find((element) => element.id === anchor);
     target?.scrollIntoView({ block: "start" });
   }, [active, anchor, text, isMarkdownReadingMode]);
-
-  useEffect(() => {
-    onDirtyChange?.({
-      root: activeContext?.cwd,
-      path: dirtyStatePath,
-      dirty: false,
-    });
-  }, [activeContext?.cwd, dirtyStatePath, onDirtyChange]);
-
-  useEffect(() => {
-    return () => {
-      onDirtyChange?.({
-        root: activeContext?.cwd,
-        path: dirtyStatePath,
-        dirty: false,
-      });
-    };
-  }, [activeContext?.cwd, dirtyStatePath, onDirtyChange]);
 
   if (!activeContext) {
     return <WorkspacePanelEmpty title={t("workspace.files.noWorkspace")} />;

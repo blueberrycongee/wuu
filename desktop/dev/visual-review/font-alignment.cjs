@@ -32,7 +32,7 @@ function measure() {
   const rect = node => node.getBoundingClientRect().toJSON();
   const selectors = [
     ".primary-nav .nav-item > span", ".project-row-name", ".thread-row-title",
-    ".workspace-tool-tab-main > span:not(.workspace-tab-dirty-indicator)",
+    ".workspace-tool-tab-main > span",
     ".select-menu-value", ".select-menu-item-text",
   ];
   return {
