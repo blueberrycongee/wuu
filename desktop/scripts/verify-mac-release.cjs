@@ -29,7 +29,9 @@ if (release) {
       env: { ...process.env, WUU_HOME: home },
     }));
     const ids = new Set(plugins.map(plugin => plugin.id));
-    if (!ids.has("side")) throw new Error("Packaged core did not discover bundled plugins");
+    if (!plugins.some(plugin => plugin.id === "todo" && plugin.source === "bundled")) {
+      throw new Error("Packaged core did not discover the bundled todo plugin");
+    }
     for (const id of ["personal", "design-mode"]) {
       if (ids.has(id)) throw new Error(`Packaged core must not include ${id}`);
     }
