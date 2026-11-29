@@ -247,7 +247,7 @@ Release builds embed an `app-update.yml` GitHub provider for `blueberrycongee/wu
 The desktop uses electron-updater 6 with stable releases only, no downgrades,
 explicit download consent, and explicit restart consent. Development and ad-hoc
 builds do not carry this configuration and never check for updates. Background
-checks start 30 seconds after launch and repeat every six hours while idle. A
+checks start 30 seconds after launch and repeat every 30 minutes until a download is ready. A
 new release appears beside the account control at the bottom of the sidebar;
 click to download, watch the progress ring, then click the ready indicator to
 confirm restart. Failed downloads remain available for retry. Background checks
