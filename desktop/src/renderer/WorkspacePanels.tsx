@@ -74,10 +74,9 @@ import { WorkspaceBrowserPanel } from "./WorkspaceBrowserPanel";
 import {
   WorkspaceFilePreview,
   WorkspaceFileTree,
-  type WorkspaceFileDirtyState,
 } from "./WorkspaceFiles";
-import { WorkspaceReviewPanel } from "./WorkspaceReviewPanels";
 import { confirmAction } from "./ConfirmDialog";
+import { WorkspaceReviewPanel } from "./WorkspaceReviewPanels";
 import { WorkspacePanelLoading } from "./LoadingViews";
 import { WorkspacePanelEmpty } from "./WorkspacePanelEmpty";
 import { WORKSPACE_CONVERSATION_TAB_ID, type WorkspaceFileViewTab, type WorkspaceViewTab } from "./WorkspaceViewTabs";
@@ -118,7 +117,6 @@ export interface WorkspacePanelLayout {
   onToggleGlobalize: () => void;
   canExitGlobalized?: boolean;
   browserOverlaySuppressed?: boolean;
-  onDirtyFileTabsChange?: (dirty: boolean) => void;
   conversationTabVisible?: boolean;
   documentComposer?: boolean;
   pane: "primary" | "secondary";
@@ -184,6 +182,8 @@ const WORKSPACE_TOOL_ITEMS: Array<{
   { id: "terminal", titleKey: "workspace.tool.terminal" },
   { id: "browser", titleKey: "workspace.tool.browser" },
 ];
+
+const WORKSPACE_RAIL_ITEMS = [...WORKSPACE_TOOL_ITEMS].reverse();
 
 export const WORKSPACE_FILE_TREE_DEFAULT_WIDTH = 320;
 export const WORKSPACE_FILE_TREE_MIN_WIDTH = 180;
@@ -256,7 +256,7 @@ function initialWorkspaceFileTreeVisible(): boolean {
 function WorkspacePanelContent({
   application, slots, open, covered = false, toolsVisible = true, present, prewarm = false,
   globalized, sheetPhase = "docked", onToggleGlobalize, canExitGlobalized = true,
-  browserOverlaySuppressed = false, onDirtyFileTabsChange, conversationTabVisible = false,
+  browserOverlaySuppressed = false, conversationTabVisible = false,
   documentComposer = false, pane, runtimeControlsRef, registerFocusTarget,
 }: WorkspacePanelLayout & { application: ApplicationServiceV1; slots: UICompositionV1 }): JSX.Element {
   const { t } = useI18n();
@@ -383,7 +383,6 @@ function WorkspacePanelContent({
     setTerminalMounted(false);
   }
   const fileTabs = tabs.filter((tab): tab is WorkspaceFileViewTab => tab.kind === "file");
-  const [dirtyFileTabIDs, setDirtyFileTabIDs] = useState<Set<string>>(() => new Set());
   const enterReady = useStripEnterReady();
   const tabEntries = useTabExitRetention(visibleTabs, (tab) => tab.id);
   const [draggingTabID, setDraggingTabID] = useState<string | undefined>(undefined);
@@ -503,17 +502,6 @@ function WorkspacePanelContent({
     }
     return scheduleIdleTask(() => setBodyPrewarmed(true), WORKSPACE_PANEL_PREWARM_TIMEOUT_MS);
   }, [bodyPrewarmed, open, prewarm]);
-
-  useEffect(() => {
-    onDirtyFileTabsChange?.(dirtyFileTabIDs.size > 0);
-  }, [dirtyFileTabIDs, onDirtyFileTabsChange]);
-
-  useEffect(() => {
-    window.localStorage.setItem(
-      WORKSPACE_FILE_TREE_WIDTH_KEY,
-      String(fileTreePreferredWidthRef.current),
-    );
-  }, []);
 
   // The split only exists once the body mounts; a panel that starts closed must
   // attach the fit observer when it opens, not keep the stored width forever.
@@ -733,46 +721,6 @@ function WorkspacePanelContent({
     setDraggingTabWidth(undefined);
   }
 
-  const updateFileDirtyState = useCallback((tabID: string, dirty: boolean): void => {
-    setDirtyFileTabIDs((current) => {
-      if (current.has(tabID) === dirty) {
-        return current;
-      }
-      const next = new Set(current);
-      if (dirty) {
-        next.add(tabID);
-      } else {
-        next.delete(tabID);
-      }
-      return next;
-    });
-  }, []);
-
-  async function requestCloseTab(tab: WorkspaceViewTab): Promise<void> {
-    if (
-      tab.kind === "file" &&
-      dirtyFileTabIDs.has(tab.id) &&
-      !(await confirmAction({
-        title: t("workspace.unsavedCloseTitle"),
-        message: t("workspace.unsavedCloseConfirm", { name: workspaceViewTabLabel(tab) }),
-        confirmLabel: t("workspace.discardChanges"),
-        tone: "danger",
-      }))
-    ) {
-      return;
-    }
-    setDirtyFileTabIDs((current) => {
-      if (!current.has(tab.id)) {
-        return current;
-      }
-      const next = new Set(current);
-      next.delete(tab.id);
-      return next;
-    });
-    requestFocusRestoration();
-    onCloseTab(tab.id);
-  }
-
   const headerTabs = useMemo(() => visibleTabs.map((tab) => {
     const busy = (tab.kind === "terminal" && terminalBusy) ||
       (tab.kind === "browser" && browserActivity?.state === "active") ||
@@ -783,9 +731,8 @@ function WorkspacePanelContent({
       subtitle: tab.kind === "file" || tab.kind === "diff" ? tab.path : undefined,
       kind: tab.kind,
       busy: busy || undefined,
-      dirty: (tab.kind === "file" && dirtyFileTabIDs.has(tab.id)) || undefined,
     };
-  }), [visibleTabs, terminalBusy, browserActivity?.state, sideThreadByID, dirtyFileTabIDs, t]);
+  }), [visibleTabs, terminalBusy, browserActivity?.state, sideThreadByID, t]);
   const headerContext = useMemo(() => ({ snapshot: immutableHeaderSnapshot({
     scope: "workspace",
     title: conversationActive ? conversationTab?.title : activeTab ? workspaceViewTabLabel(activeTab) : t("workspace.artifactsAndTools"),
@@ -793,7 +740,6 @@ function WorkspacePanelContent({
     tabs: conversationTab ? [{ id: conversationTab.id, title: conversationTab.title, kind: "conversation", closable: conversationTab.closable }, ...headerTabs] : headerTabs,
     activeTabId: conversationActive ? conversationTab?.id : selectedTabID,
     busy: headerTabs.some((tab) => tab.busy) || undefined,
-    dirty: headerTabs.some((tab) => tab.dirty) || undefined,
   }) }), [headerTabs, activeTab, conversationTab, conversationActive, selectedTabID, t]);
   const activeViewKind = conversationActive ? "conversation" : activeTab?.kind;
   const workspaceHeaderContext = useMemo(() => Object.freeze({ scope: "workspace", open, globalized, activeViewKind }),
@@ -825,10 +771,10 @@ function WorkspacePanelContent({
             <Plus />
           </button>
         </Tooltip>
-        {(["browser", "terminal", "files"] as const).map((tool) => (
-          <Tooltip key={tool} content={t(workspaceToolFor(tool).titleKey)}>
+        {WORKSPACE_RAIL_ITEMS.map(({ id: tool, titleKey }) => (
+          <Tooltip key={tool} content={t(titleKey)}>
             <button className="icon-button" type="button" data-wuu-tool={tool}
-              aria-label={t(workspaceToolFor(tool).titleKey)}
+              aria-label={t(titleKey)}
               aria-pressed={open && !conversationActive && (activeTab?.kind === tool || (tool === "files" && activeTab?.kind === "file"))}
               onClick={() => onOpenTool(tool)}>
               <WorkspaceToolIcon view={tool} />
@@ -956,7 +902,6 @@ function WorkspacePanelContent({
                     key={tab.id}
                     tab={tab}
                     active={active}
-                    dirty={tab.kind === "file" && dirtyFileTabIDs.has(tab.id)}
                     busy={tab.kind === "side-chat" && Boolean(tab.threadID && sideThreadByID.get(tab.threadID)?.status === "in_progress")}
                     onContextMenu={tab.kind === "side-chat" && tab.threadID ? (event) => {
                       event.preventDefault();
@@ -965,7 +910,10 @@ function WorkspacePanelContent({
                     open={open}
                     reorderable={visibleTabs.length > 1}
                     onSelect={() => onSelectTab(tab.id)}
-                    onClose={() => void requestCloseTab(tab)}
+                    onClose={() => {
+                      requestFocusRestoration();
+                      onCloseTab(tab.id);
+                    }}
                   />
                 );
               })}
@@ -985,7 +933,6 @@ function WorkspacePanelContent({
                 <WorkspaceViewTabPreview
                   tab={draggingTab}
                   active={draggingTab.id === selectedTabID}
-                  dirty={dirtyFileTabIDs.has(draggingTab.id)}
                   width={draggingTabWidth}
                 />
               ) : null}
@@ -1059,7 +1006,6 @@ function WorkspacePanelContent({
                     <WorkspaceFileResource
                       active={panelActive && activeTab?.kind === "file" && tab.id === activeFileTabID}
                       key={tab.id}
-                      onDirtyChange={updateFileDirtyState}
                       onOpenFile={onOpenFile}
                       tab={tab}
                       running={running && tab.context.cwd === workspaceContext?.cwd}
@@ -1294,23 +1240,17 @@ function WorkspaceTerminalHost({
 
 const WorkspaceFileResource = memo(function WorkspaceFileResource({
   active,
-  onDirtyChange,
   onOpenFile,
   tab,
   running,
   threadId,
 }: {
   active: boolean;
-  onDirtyChange: (tabID: string, dirty: boolean) => void;
   onOpenFile: (path: string, sourceContext?: Exclude<RuntimeContext, { kind: "user" }>) => void;
   tab: WorkspaceFileViewTab;
   running: boolean;
   threadId?: string;
 }): JSX.Element {
-  const handleDirtyChange = useCallback(
-    (state: WorkspaceFileDirtyState) => onDirtyChange(tab.id, state.dirty),
-    [onDirtyChange, tab.id],
-  );
   const handleOpenFile = useCallback((reference: string) => {
     const target = parseWorkspaceFileTarget(reference);
     onOpenFile(
@@ -1337,7 +1277,6 @@ const WorkspaceFileResource = memo(function WorkspaceFileResource({
         threadId={threadId}
         selectedFilePath={tab.path}
         onOpenFile={handleOpenFile}
-        onDirtyChange={handleDirtyChange}
       />
     </div>
   );
@@ -1346,7 +1285,6 @@ const WorkspaceFileResource = memo(function WorkspaceFileResource({
 function SortableWorkspaceViewTab({
   tab,
   active,
-  dirty,
   busy,
   open,
   reorderable,
@@ -1356,7 +1294,6 @@ function SortableWorkspaceViewTab({
 }: {
   tab: WorkspaceViewTab;
   active: boolean;
-  dirty: boolean;
   busy: boolean;
   open: boolean;
   reorderable: boolean;
@@ -1381,7 +1318,7 @@ function SortableWorkspaceViewTab({
     <div
       ref={setNodeRef}
       onContextMenu={onContextMenu}
-      className={`workspace-tool-tab${active ? " active" : ""}${dirty ? " dirty" : ""}${reorderable ? " can-reorder" : ""}${
+      className={`workspace-tool-tab${active ? " active" : ""}${reorderable ? " can-reorder" : ""}${
         isDragging ? " dragging" : ""
       }`}
       style={style}
@@ -1403,14 +1340,13 @@ function SortableWorkspaceViewTab({
           role="tab"
           aria-selected={active}
           aria-busy={busy || undefined}
-          aria-label={dirty ? t("workspace.tabUnsaved", { label }) : label}
+          aria-label={label}
           tabIndex={active ? 0 : -1}
           disabled={!open}
           onClick={onSelect}
         >
         {busy ? <LoaderCircle className="icon control-busy-icon" aria-hidden="true" /> : <WorkspaceViewTabIcon tab={tab} className="icon" />}
         <span>{label}</span>
-        {dirty ? <span className="workspace-tab-dirty-indicator" aria-hidden="true" /> : null}
       </button>
       </Tooltip>
       <button
@@ -1434,18 +1370,16 @@ function SortableWorkspaceViewTab({
 function WorkspaceViewTabPreview({
   tab,
   active,
-  dirty,
   width
 }: {
   tab: WorkspaceViewTab;
   active: boolean;
-  dirty: boolean;
   width?: number;
 }): JSX.Element {
   const label = workspaceViewTabLabel(tab);
   return (
     <div
-      className={`workspace-tool-tab workspace-tool-tab-drag-overlay${active ? " active" : ""}${dirty ? " dirty" : ""}`}
+      className={`workspace-tool-tab workspace-tool-tab-drag-overlay${active ? " active" : ""}`}
       style={width ? { width } : undefined}
       data-wuu-component="workspace-tool-tab"
       data-wuu-active={active ? "true" : "false"}
@@ -1455,7 +1389,6 @@ function WorkspaceViewTabPreview({
       <div className="workspace-tool-tab-main">
         <WorkspaceViewTabIcon tab={tab} className="icon" />
         <span>{label}</span>
-        {dirty ? <span className="workspace-tab-dirty-indicator" aria-hidden="true" /> : null}
       </div>
       <div className="workspace-tool-tab-close" aria-hidden="true" data-wuu-component="workspace-tool-tab-close">
         <X className="icon-xs" />

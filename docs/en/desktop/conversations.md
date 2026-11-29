@@ -56,7 +56,7 @@ Below the input, new and existing conversations show their project and current G
 
 Ask the agent to create and use a worktree when a task needs an isolated checkout. The composer has no manual worktree switch.
 
-When the right-side tool rail is collapsed, permissions, context usage, and model selection appear below the input. Browser, terminal, file, and new-page shortcuts stay hidden until you expand the rail again.
+When the right-side tool rail is collapsed, permissions, context usage, and model selection appear below the input. Browser, terminal, Git Review, file, and new-page shortcuts stay hidden until you expand the rail again.
 
 ## While a task is running
 

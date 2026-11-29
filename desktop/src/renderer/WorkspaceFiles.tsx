@@ -161,12 +161,6 @@ const WORKSPACE_TREE_CSS = `
   }
 `;
 
-export type WorkspaceFileDirtyState = {
-  root?: string;
-  path?: string;
-  dirty: boolean;
-};
-
 export function WorkspaceFileTree({
   activeContext,
   open,
@@ -578,7 +572,6 @@ export function WorkspaceFilePreview({
   running = false,
   threadId,
   onOpenFile,
-  onDirtyChange
 }: {
   active?: boolean;
   activeContext?: PreviewWorkspaceContext;
@@ -589,7 +582,6 @@ export function WorkspaceFilePreview({
   running?: boolean;
   threadId?: string;
   onOpenFile?: (path: string) => void;
-  onDirtyChange?: (state: WorkspaceFileDirtyState) => void;
 }): JSX.Element {
   const { service } = usePreviewContent();
   const { t } = useI18n();
@@ -619,13 +611,15 @@ export function WorkspaceFilePreview({
   useLayoutEffect(() => {
     selectedFileKeyRef.current = selectedFileKey;
     exportGenerationRef.current += 1;
+    setExporting(false);
     return () => { exportGenerationRef.current += 1; };
   }, [selectedFileKey, service]);
   useEffect(() => {
-    setExporting(false);
+    // Rebinding the provider revalidates the same resource in place. Clearing
+    // here on a rebind would detach the reader during a workspace switch.
     setPreview({ loading: true });
     editorViewStateRef.current = null;
-  }, [service, selectedFileKey]);
+  }, [selectedFileKey]);
 
   useEffect(() => {
     if (!active || !selectedWorkspaceFilePath || !activeContext?.cwd) return;
@@ -649,7 +643,6 @@ export function WorkspaceFilePreview({
 
   const isMarkdown = Boolean(file && isMarkdownDocument(file.path));
   const isMarkdownReadingMode = isMarkdown && !selection;
-  const dirtyStatePath = file?.path ?? selectedWorkspaceFilePath;
 
   useLayoutEffect(() => {
     if (!active || !isMarkdownReadingMode || !editorResourceID || !fileScrollRef.current) return;
@@ -669,24 +662,6 @@ export function WorkspaceFilePreview({
       .find((element) => element.id === anchor);
     target?.scrollIntoView({ block: "start" });
   }, [active, anchor, text, isMarkdownReadingMode]);
-
-  useEffect(() => {
-    onDirtyChange?.({
-      root: activeContext?.cwd,
-      path: dirtyStatePath,
-      dirty: false,
-    });
-  }, [activeContext?.cwd, dirtyStatePath, onDirtyChange]);
-
-  useEffect(() => {
-    return () => {
-      onDirtyChange?.({
-        root: activeContext?.cwd,
-        path: dirtyStatePath,
-        dirty: false,
-      });
-    };
-  }, [activeContext?.cwd, dirtyStatePath, onDirtyChange]);
 
   if (!activeContext) {
     return <WorkspacePanelEmpty title={t("workspace.files.noWorkspace")} />;

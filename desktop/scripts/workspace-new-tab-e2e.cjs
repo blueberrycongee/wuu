@@ -711,6 +711,28 @@ app.whenReady().then(async () => {
   await waitFor(() => Boolean(document.querySelector('.workspace-file-resource.active .workspace-markdown-reading')));
   await capture("restored-file-light");
   results.push({ scenario: "restored open panel has its selected file", passed: true });
+  await pointerClick('[data-wuu-component="right-sidebar-toggle"]');
+  const railReview = '.workspace-tool-rail [data-wuu-tool="review"]';
+  await waitFor((selector) => document.querySelector(selector)?.checkVisibility(), railReview);
+  for (const [width, theme, size] of [[800, "dark", 20], [1440, "light", 15]]) {
+    win.setContentSize(width, 900);
+    await waitFor((width) => innerWidth === width, width);
+    await evaluate(({ theme, size }) => {
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.setProperty("--font-ui", size + "px");
+    }, { theme, size });
+    await capture(`review-rail-${width}-${theme}-${size}`);
+  }
+  await pointerClick(railReview);
+  await waitFor(() => Boolean(document.querySelector('.workspace-tool-tab.active[data-wuu-tab-kind="review"]')));
+  await waitFor(() => document.querySelector('.workspace-review-panel')?.checkVisibility());
+  const openedTabs = await tabs();
+  await pointerClick('[data-wuu-component="right-sidebar-toggle"]');
+  await capture("review-rail-before-reuse");
+  await pointerClick(railReview);
+  await waitFor(() => Boolean(document.querySelector('.workspace-right-panel[data-wuu-view="review"][aria-hidden="false"]')));
+  assert.deepEqual(await tabs(), openedTabs, "The rail reopens the same Git Review tab");
+  results.push({ scenario: "open and reuse Git Review directly from the tool rail", passed: true });
   fs.writeFileSync(path.join(output, "results.json"), JSON.stringify(results, null, 2));
   console.log("Workspace new page E2E passed. Evidence: " + output);
   clearTimeout(timeout);

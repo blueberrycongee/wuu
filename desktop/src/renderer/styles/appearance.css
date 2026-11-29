@@ -103,7 +103,7 @@
   .codex-model-item-name,
   .composer-project-menu button > span:not([aria-hidden], .composer-branch-trailing),
   .thread-row-context-menu-item > span,
-  .workspace-tool-tab-main > span:not(.workspace-tab-dirty-indicator),
+  .workspace-tool-tab-main > span,
   .workspace-tool-menu-copy,
   .workspace-tool-menu-more > summary > span:not(.workspace-tool-menu-icon)
 ) {

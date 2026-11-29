@@ -108,6 +108,7 @@ export function WorkspaceReviewPanel({
   const [diff, setDiff] = useState<ReviewDiff | undefined>(undefined);
   const [query, setQuery] = useState("");
   const [listWidth, setListWidth] = useState(initialWorkspaceReviewListWidth);
+  const persistedListWidth = useRef(listWidth);
   const [resizing, setResizing] = useState(false);
   // Unknown until the panel is measured, so a narrow panel never starts
   // loading a diff it will not show.
@@ -196,7 +197,9 @@ export function WorkspaceReviewPanel({
   });
 
   useEffect(() => {
+    if (listWidth === persistedListWidth.current) return;
     window.localStorage.setItem(WORKSPACE_REVIEW_LIST_WIDTH_KEY, String(listWidth));
+    persistedListWidth.current = listWidth;
   }, [listWidth]);
 
   // The layout follows the panel's own width, so a docked, resized or

@@ -217,6 +217,7 @@ describe("WorkspaceReviewPanel", () => {
   });
 
   it("keeps the change list beside the diff when the panel has room", async () => {
+    window.localStorage.removeItem("wuu.desktop.reviewTreeWidth");
     const restore = mockPanelWidth(900);
     try {
       installGitReviewStub(FILES);
@@ -224,7 +225,10 @@ describe("WorkspaceReviewPanel", () => {
       await flushReviewEffects();
 
       expect(panel().dataset.wuuLayout).toBe("split");
-      expect(container!.querySelector(".workspace-review-resizer")).toBeTruthy();
+      const separator = container!.querySelector<HTMLElement>(".workspace-review-resizer")!;
+      expect(window.localStorage.getItem("wuu.desktop.reviewTreeWidth")).toBeNull();
+      act(() => separator.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+      expect(window.localStorage.getItem("wuu.desktop.reviewTreeWidth")).toBe(separator.getAttribute("aria-valuenow"));
       expect(action("back")).toBeNull();
       // The first file in list order, not in Git's path order.
       expect(shownDiffPath()).toBe("go.mod");

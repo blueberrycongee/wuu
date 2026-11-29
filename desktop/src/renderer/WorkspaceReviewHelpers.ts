@@ -1,21 +1,11 @@
 import type { GitChangeFile } from "../shared/protocol";
-import { formatCurrentNumber, translateCurrent as t } from "./i18n";
+import { translateCurrent as t } from "./i18n";
 
 export type GitChangeGroup = {
   // Folder relative to the repository root; empty for files at the root.
   directory: string;
   files: GitChangeFile[];
 };
-
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) {
-    return `${formatCurrentNumber(bytes)} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${formatCurrentNumber(Math.round(bytes / 102.4) / 10)} KB`;
-  }
-  return `${formatCurrentNumber(Math.round(bytes / 1024 / 102.4) / 10)} MB`;
-}
 
 export function summarizeGitChangeFiles(files: GitChangeFile[]): { additions: number; deletions: number } {
   return files.reduce(
