@@ -515,7 +515,7 @@ async function verifySideChatTabs(variant) {
   // A file tab temporarily covers the side conversation that owns this draft.
   await openFiles();
   await openFile("selection-guide.md");
-  const fileQuote = "Select this Markdown passage for review.";
+  const fileQuote = "formatted words";
   await selectFile("selection-guide.md", fileQuote);
   await clickButton(".file-selection-action-menu", "Ask in side chat");
   await waitFor(({ side, followUp }) => document.activeElement === document.querySelector(`${side} textarea`)
