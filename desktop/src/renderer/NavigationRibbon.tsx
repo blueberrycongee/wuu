@@ -14,7 +14,6 @@ import {
 import { SidebarPointerSensor } from "./SidebarPointerSensor";
 import { RIBBON_COMPACT_WIDTH } from "../shared/navigationRibbon";
 import { RibbonResizeHandle } from "./RibbonResizeHandle";
-import { RibbonVisibilityToggle } from "./RibbonVisibilityToggle";
 import { focusAfterRibbonClose, RibbonDestination } from "./NavigationRibbonDestination";
 import { ThreadContextMenu } from "./ThreadContextMenu";
 import { showActionErrorToast } from "./Toast";
@@ -58,36 +57,34 @@ function restoreReopenedOrder(order: readonly string[], tabs: readonly Pick<Ribb
 const noopCleanup = () => {};
 const noopRetain = () => noopCleanup;
 
-export function NavigationRibbon({ onOpenExternal, items, websites = [], activeWebsiteId, onSelectWebsite, onNewTab, onCloseTab, onPinTab, onMuteTab, onReorderTabs, footerLeading, footer, ribbonRef }: {
+export function NavigationRibbon({ onOpenExternal, items, websites = [], activeWebsiteId, onSelectWebsite, onNewTab, onCloseTab, onPinTab, onMuteTab, onReorderTabs, footer, ribbonRef }: {
   onOpenExternal?: (url: string) => Promise<void>;
   items: NavigationRibbonItem[];
   activeWebsiteId?: string | null;
   onSelectWebsite?: (website: RibbonWebsite) => void;
-  footerLeading?: ReactNode;
   footer?: ReactNode;
   ribbonRef?: Ref<HTMLElement>;
 } & RibbonBrowserActions): JSX.Element {
   const { t } = useI18n();
   const preferences = useNavigationRibbonPreferences();
   const navRef = useRef<HTMLElement | null>(null);
-  const [draft, setDraft] = useState<{ width: number; collapsed: boolean } | null>(null);
-  const width = draft?.width ?? preferences.width ?? RIBBON_COMPACT_WIDTH;
-  const collapsed = draft?.collapsed ?? preferences.collapsed === true;
-  const resizing = draft !== null;
+  const [draftWidth, setDraftWidth] = useState<number | null>(null);
+  const width = draftWidth ?? preferences.width ?? RIBBON_COMPACT_WIDTH;
+  const resizing = draftWidth !== null;
   useLayoutEffect(() => {
     const nav = navRef.current!;
     const shell = nav.closest<HTMLElement>(".app-shell") ?? nav.parentElement!;
-    shell.style.setProperty("--sidebar-ribbon-width", collapsed ? "var(--conversation-pane-inset)" : `${width}px`);
+    shell.style.setProperty("--sidebar-ribbon-width", `${width}px`);
     shell.style.setProperty("--sidebar-ribbon-extra", `calc(var(--sidebar-ribbon-width) - ${RIBBON_COMPACT_WIDTH}px)`);
     shell.toggleAttribute("data-ribbon-resizing", resizing);
     return () => { shell.removeAttribute("data-ribbon-resizing"); };
-  }, [width, resizing, collapsed]);
+  }, [width, resizing]);
 
-  function resizeRibbon(next: number, finished: boolean, nextCollapsed = false): void {
-    if (!finished) { setDraft({ width: next, collapsed: nextCollapsed }); return; }
-    try { saveNavigationRibbonPreferences({ ...readNavigationRibbonPreferences(), width: next, collapsed: nextCollapsed }); }
+  function resizeRibbon(next: number, finished: boolean): void {
+    if (!finished) { setDraftWidth(next); return; }
+    try { saveNavigationRibbonPreferences({ ...readNavigationRibbonPreferences(), width: next }); }
     catch (error) { showActionErrorToast(error, t("ribbon.saveFailed")); }
-    setDraft(null);
+    setDraftWidth(null);
   }
   const [announcement, setAnnouncement] = useState("");
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -175,10 +172,10 @@ export function NavigationRibbon({ onOpenExternal, items, websites = [], activeW
   const menuWebsite = menu && websites.find((website) => website.id === menu.id);
   // The ribbon lives inside the drawer hover scope; its own layers must not
   // retain the drawer open, so the scope retain is deliberately a noop.
-  const hoverScope = useMemo(() => ({ disabled: dragging || resizing || collapsed, retain: noopRetain }), [dragging, resizing, collapsed]);
+  const hoverScope = useMemo(() => ({ disabled: dragging || resizing, retain: noopRetain }), [dragging, resizing]);
   return <>
     <HoverRevealScopeContext.Provider value={hoverScope}>
-    <nav ref={node => { navRef.current = node; if (typeof ribbonRef === "function") ribbonRef(node); else if (ribbonRef) ribbonRef.current = node; }} className="sidebar-ribbon" hidden={collapsed} data-expanded={width > RIBBON_COMPACT_WIDTH || undefined} aria-label={t("sidebar.mainNavigation")}>
+    <nav ref={node => { navRef.current = node; if (typeof ribbonRef === "function") ribbonRef(node); else if (ribbonRef) ribbonRef.current = node; }} className="sidebar-ribbon" data-expanded={width > RIBBON_COMPACT_WIDTH || undefined} aria-label={t("sidebar.mainNavigation")}>
       <a className="sidebar-ribbon-brand"
         href="https://github.com/blueberrycongee/wuu" target="_blank" rel="noreferrer"
         aria-label={t("ribbon.github")}
@@ -208,14 +205,11 @@ export function NavigationRibbon({ onOpenExternal, items, websites = [], activeW
         </div>
       </DndContext>
       <div className="sidebar-ribbon-footer">
-        {footerLeading}
-        {!collapsed ? <RibbonVisibilityToggle collapsed={false} labelVisible={width > RIBBON_COMPACT_WIDTH} nativeTooltip={Boolean(activeWebsiteId)} /> : null}
         {footer}
       </div>
       <span className="sr-only" role="status" aria-live="polite">{announcement}</span>
     </nav>
-    {/* Keep the captured handle mounted while collapse is only a drag preview. */}
-    {!preferences.collapsed ? <RibbonResizeHandle width={width} label={t("ribbon.resize")} onResize={resizeRibbon} onCancel={() => setDraft(null)} /> : null}
+    <RibbonResizeHandle width={width} label={t("ribbon.resize")} onResize={resizeRibbon} onCancel={() => setDraftWidth(null)} />
     </HoverRevealScopeContext.Provider>
     {menu && menuWebsite ? <ThreadContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
       { label: t(menuWebsite.pinned ? "webWorkspace.unpinTab" : "webWorkspace.pinTab"), icon: menuWebsite.pinned ? <PinOff /> : <Pin />, onSelect: () => { focusRibbonItem(menuWebsite.id); onPinTab?.(menuWebsite.id, !menuWebsite.pinned); } },

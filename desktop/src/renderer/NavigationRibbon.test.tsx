@@ -172,3 +172,15 @@ it("shows destination hints only when the navigation label is hidden", () => {
   hover(container.querySelector('[data-ribbon-id="extensions"]')!);
   expect(document.querySelector(".tooltip-layer")?.textContent).toBe("Extensions");
 });
+
+it("opens a previously hidden ribbon at its saved width and in its saved order", () => {
+  localStorage.setItem("wuu.navigation-ribbon.v1", JSON.stringify({
+    collapsed: true, width: 200, order: ["files", "conversations"],
+  }));
+  const items = ["conversations", "files"].map(id => ({ id, title: id, icon: null, onSelect: () => {} }));
+  act(() => renderWithDesktop(<NavigationRibbon items={items} />));
+  expect(container.querySelector("nav")!.hidden).toBe(false);
+  expect(container.querySelector('[role="separator"]')?.getAttribute("aria-valuenow")).toBe("200");
+  expect([...container.querySelectorAll<HTMLElement>("[data-ribbon-id]")].map(item => item.dataset.ribbonId))
+    .toEqual(["files", "conversations"]);
+});
