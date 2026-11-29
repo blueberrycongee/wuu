@@ -3,7 +3,7 @@ import type { ApplicationSubmissionOperationV1 } from "../../../../packages/plug
 import type { FileSelectionSource, MessageContentPart, WorkspaceFileReadResult } from "../../shared/protocol";
 import { activeThreadForState, resolveThreadRuntimeContext, sameRuntimeContext, threadForTab, threadSessionTabID, type AppState, type ComposerDraftState } from "../AppState";
 import { createComposerMessage, type QueuedComposerMessage } from "../ComposerMessages";
-import { buildFileSelectionPart, type FileSelectionPart } from "../FileSelectionParts";
+import { buildFileSelectionPart, withFileSelectionPart, type FileSelectionPart } from "../FileSelectionParts";
 import { getCollapsedPromptRevision, readCollapsedPromptParts, rememberCollapsedPromptParts, subscribeCollapsedPromptParts } from "../ComposerCollapsedPrompt";
 import { fileSelectionRevision } from "../FileSelectionMapping";
 import { validPdfSelectionReference, workspacePdfRevision } from "../PdfSelection";
@@ -84,11 +84,7 @@ export class ApplicationFileSelection implements ApplicationFileSelectionService
     this.options.setDraft(target.ownerTabId, { ...draft, prompt }); return true;
   }
   private attach(target: ApplicationFileSelectionTargetV1, part: FileSelectionPart): boolean {
-    return this.update(target, current => {
-      if (current.some(existing => existing.type === "file_selection" && existing.id === part.id)) return current.map(existing => existing.type === "file_selection" && existing.id === part.id ? part : existing);
-      const text = current.findIndex(part => part.type === "text"); const at = text < 0 ? current.length : text;
-      return [...current.slice(0, at), part, ...current.slice(at)];
-    });
+    return this.update(target, current => withFileSelectionPart(current, part));
   }
   quote({ target, source }: Parameters<ApplicationFileSelectionServiceV1["quote"]>[0]): boolean {
     if (!this.validSource(target, source)) return false;

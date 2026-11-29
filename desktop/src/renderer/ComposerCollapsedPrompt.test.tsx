@@ -53,6 +53,18 @@ it("edits and removes individual quotes from one attachment list", async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "Explain this part");
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  expect(latest).toBeUndefined();
+  act(() => { textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  expect(rows()).toHaveLength(2);
+  expect(latest).toBeUndefined();
+  act(() => rows()[0].querySelector<HTMLButtonElement>(".response-selection-list-edit")!.click());
+  const reopened = rows()[0].querySelector("textarea")!;
+  expect(reopened.value).toBe("");
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(reopened, "Explain this part");
+    reopened.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  act(() => { reopened.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
   expect(latest).toEqual({ ...quote, comment: "Explain this part" });
   act(() => rows()[1].querySelector<HTMLButtonElement>(".composer-response-selection-remove")!.click());
   expect(rows()).toHaveLength(1);

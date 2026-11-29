@@ -86,7 +86,7 @@ jobs:
           git ls-files desktop/src desktop/electron.vite.config.ts desktop/scripts/document-context-e2e.cjs desktop/scripts/e2e/annotation-acceptance | sort | xargs sha256sum > "$WUU_ANNOTATION_OUTPUT/source-sha256.txt"
           (cd desktop && node_modules/.bin/electron-vite build)
           find desktop/out -type f -print0 | sort -z | xargs -0 sha256sum > "$WUU_ANNOTATION_OUTPUT/build-sha256.txt"
-          go build -o "$WUU_DOCUMENT_CORE" ./cmd/wuu
+          go build -ldflags "-X github.com/blueberrycongee/wuu/internal/version.Version=v$(cat VERSION)" -o "$WUU_DOCUMENT_CORE" ./cmd/wuu
       - name: Capture PDF and non-PDF journeys on isolated displays
         id: capture
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

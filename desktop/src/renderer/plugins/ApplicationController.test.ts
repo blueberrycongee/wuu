@@ -67,6 +67,35 @@ describe("shared application state", () => {
     expect(controller.getSnapshot().previewWorkspace.tabs).toContainEqual(expect.objectContaining({ threadID: "child" }));
   });
 
+  it("collects selections in the current parent's open side draft until a new page is chosen", async () => {
+    const context = { kind: "no_project" as const, cwd: "/fixture" };
+    const thread: Thread = { id: "quote-parent", cwd: context.cwd, preview: "", model_provider: "fixture", model: "fixture", created_at: "", updated_at: "", status: "idle", turns: [] };
+    const controller = new ApplicationController({ ...initialState, activeContext: context, thread, threads: [thread],
+      initialized: submissionInitialized, activeSessionTabID: "thread:quote-parent", sessionTabs: [createThreadSessionTab(thread, context)] });
+    const quote = (text: string) => ({ id: text, text, source: { thread_id: thread.id, turn_id: "turn", item_id: "answer", start_offset: 0, end_offset: text.length } });
+    const ask = (text: string) => controller.invoke("side.open", { parentThreadId: thread.id, selection: { type: "response", response: quote(text) } });
+
+    const parentInput = { ownerTabId: "thread:quote-parent", selection: quote("parent quote") };
+    await controller.invoke("composer.set-draft", { ownerTabId: parentInput.ownerTabId, text: "main draft" });
+    await controller.invoke("composer.add-response-selection", parentInput);
+    const first = await ask("first");
+    await controller.invoke("composer.set-draft", { ownerTabId: first.tabId, text: "my question" });
+    expect(await ask("second")).toEqual(first);
+    await controller.invoke("preview.new-tab", {});
+    const next = await ask("third");
+    expect(next).not.toEqual(first);
+    await controller.invoke("preview.focus-tab", first);
+    await controller.invoke("preview.open-file", { context, path: "notes.md" });
+    expect(await ask("fourth")).toEqual(first);
+    const drafts = controller.getSnapshot().drafts;
+    expect(drafts.sideChats?.[first.tabId]).toMatchObject({ text: "my question", selections: [quote("first"), quote("second"), quote("fourth")] });
+    expect(drafts.sideChats?.[next.tabId]?.selections).toEqual([quote("third")]);
+    expect(drafts.primary).toMatchObject({ text: "main draft", selections: [parentInput.selection] });
+    await expect(controller.invoke("composer.add-response-selection", { ...parentInput, selection: {
+      ...parentInput.selection, source: { ...parentInput.selection.source, thread_id: "another thread" },
+    } })).rejects.toThrow();
+  });
+
   it("reveals the auxiliary panel when a PiP expand docks its browser page", async () => {
     const context = { kind: "no_project" as const, cwd: "/fixture" };
     const thread = { id: "thread", cwd: "/fixture", preview: "", model_provider: "fixture", model: "fixture", created_at: "", updated_at: "", status: "idle" as const,

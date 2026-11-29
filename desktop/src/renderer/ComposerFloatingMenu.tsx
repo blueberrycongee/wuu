@@ -168,6 +168,7 @@ export function FloatingMenuPortal({
   // explicit placement.
   flip = false,
   mobileSheet,
+  dismissOnWindowBlur = true,
   onDismiss,
   children
 }: {
@@ -187,6 +188,7 @@ export function FloatingMenuPortal({
   mobileSheet?: { label: string; onClose: () => void };
   /** Dismiss on an outside press or window blur without moving focus. */
   onDismiss?: () => void;
+  dismissOnWindowBlur?: boolean;
   children: ReactNode;
 }): JSX.Element | null {
   const [resolvedPlacement, setResolvedPlacement] =
@@ -221,12 +223,12 @@ export function FloatingMenuPortal({
     // Other portals and drag handles stop bubbling; dismissal must see the
     // press before that, while preserving clicks inside this menu and trigger.
     document.addEventListener("pointerdown", outside, true);
-    window.addEventListener("blur", blur);
+    if (dismissOnWindowBlur) window.addEventListener("blur", blur);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
       window.removeEventListener("blur", blur);
     };
-  }, [anchorRef, dismissible, useSheet]);
+  }, [anchorRef, dismissible, dismissOnWindowBlur, useSheet]);
 
   useLayoutEffect(() => {
     if (useSheet) return;

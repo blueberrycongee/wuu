@@ -83,9 +83,7 @@ describe("selected public composer continuity", () => {
     await fixture.render({ pane });
     const selection = { id: "quote", text: "Answer", source: { thread_id: "source-thread", turn_id: "turn", item_id: "item", start_offset: 0, end_offset: 6 } };
     await act(async () => window.dispatchEvent(new CustomEvent("wuu:add-response-selection", { detail: selection })));
-    expect(fixture.calls).toContainEqual({ action: "composer.checkpoint", input: expect.objectContaining({
-      [pane]: expect.objectContaining({ ownerTabId: "draft-one", selections: [selection] }),
-    }) });
+    expect(fixture.calls).toContainEqual({ action: "composer.add-response-selection", input: { ownerTabId: "draft-one", selection } });
     const count = fixture.calls.length;
     await act(async () => window.dispatchEvent(new CustomEvent("wuu:add-response-selection", { detail: { ...selection, source: { ...selection.source, thread_id: "other" } } })));
     expect(fixture.calls).toHaveLength(count);

@@ -1,5 +1,5 @@
-import { buildFileSelectionPart } from "../FileSelectionParts";
-import { rememberCollapsedPromptParts } from "../ComposerCollapsedPrompt";
+import { buildFileSelectionPart, withFileSelectionPart } from "../FileSelectionParts";
+import { readCollapsedPromptParts, rememberCollapsedPromptParts } from "../ComposerCollapsedPrompt";
 import { retainTerminalCleanup } from "../RendererTerminalCleanup";
 import { showErrorToast } from "../Toast";
 import { isPluginLifecycleCancellation, PluginLifecycleCancellationError } from "../../shared/PluginLifecycle";
@@ -441,6 +441,20 @@ export class ApplicationController implements HostApplicationService {
     if (ownerTabId === this.state.activeSessionTabID) this.draft = draft.prompt;
     this.updateState(state => ({ ...state, sessionTabs: state.sessionTabs.map(tab => tab.id === ownerTabId && tab.kind !== "skills" ? { ...tab, ...draft, selections: draft.selections } : tab) }));
   };
+  private addResponseSelection({ ownerTabId, selection }: ApplicationActionMapV1["composer.add-response-selection"]["input"]): void {
+    this.updateState(state => {
+      const owner = state.sessionTabs.find(tab => tab.id === ownerTabId);
+      if (!owner || owner.kind === "skills" || (this.pendingNavigation && !this.pendingNavigation.contentReady)) throw new Error("Draft owner changed");
+      const thread = owner.kind === "thread" ? threadForTab(state, owner.threadID) : undefined;
+      const parentId = owner.sideParentThreadId;
+      const visible = parentId ? activeThreadIDForState(state) === parentId
+        : thread && (thread.id === state.thread?.id || thread.id === state.secondaryThread?.id);
+      if (!visible || thread?.read_only || (owner.kind === "thread" && !thread)) throw new Error("Draft owner is unavailable");
+      if (selection.source.thread_id !== thread?.id && selection.source.thread_id !== parentId) throw new Error("Selected response belongs to another conversation");
+      const selections = [...(owner.selections ?? []), structuredClone(selection)];
+      return { ...state, sessionTabs: state.sessionTabs.map(tab => tab === owner ? { ...owner, selections } : tab) };
+    }, true);
+  }
   private sideConversationOwner?: ApplicationSideConversation;
   private get applicationSideConversation(): ApplicationSideConversation {
     return this.sideConversationOwner ??= new ApplicationSideConversation({
@@ -454,7 +468,7 @@ export class ApplicationController implements HostApplicationService {
     });
   }
   private async openSideChat(input: ApplicationSideConversationActionMapV1["side.open"]["input"], signal?: AbortSignal): Promise<{ tabId: string }> {
-    const { parentThreadId, threadId, selection, prompt } = input;
+    const { parentThreadId, selection, prompt } = input;
     const parent = activeThreadForState(this.state);
     const context = this.state.activeContext;
     if (!context || context.kind === "user" || parent?.id !== parentThreadId || parent.archived || parent.read_only ||
@@ -464,32 +478,46 @@ export class ApplicationController implements HostApplicationService {
     if (selection?.type === "response" && selection.response.source.thread_id !== parentThreadId) {
       throw new Error("Selected response belongs to another conversation");
     }
-    const existing = this.applicationPreview.getSnapshot(parentThreadId).tabs.find(tab => tab.kind === "side-chat" && tab.threadID === threadId && threadId);
+    const preview = this.applicationPreview.getSnapshot(parentThreadId);
+    const selectionTarget = selection && !input.threadId && !prompt ? this.applicationPreview.sideChatForSelection(parentThreadId) : undefined;
+    const existing = input.threadId ? preview.tabs.find(tab => tab.kind === "side-chat" && tab.threadID === input.threadId) : selectionTarget;
+    const threadId = input.threadId ?? selectionTarget?.threadID;
     const tabId = existing?.id ?? (threadId ? `side:${threadId}` : `draft:side:${crypto.randomUUID()}`);
-    let ownerTabId = tabId;
+    const ownerTabId = threadId ? threadSessionTabID(threadId) : tabId;
     if (threadId) {
-      ownerTabId = threadSessionTabID(threadId);
-      if (!this.state.sessionTabs.some(tab => tab.id === ownerTabId) || !threadForTab(this.state, threadId)) {
-        const thread = requireThread(await window.wuu.resumeThread(threadId), "thread/resume did not return a thread");
-        signal?.throwIfAborted();
-        if (activeThreadForState(this.state)?.id !== parentThreadId || thread.placement !== "side" || thread.parent_id !== parentThreadId) {
-          throw new Error(translateCurrent("sideThread.unavailable"));
-        }
-        this.updateState(state => ({ ...state, sessionTabs: ensureSessionTab(state.sessionTabs, createThreadSessionTab(thread, context)),
-          threads: upsertThread(state.threads, thread) }));
+      const cached = threadForTab(this.state, threadId);
+      const needsResume = !cached || !this.state.sessionTabs.some(tab => tab.id === ownerTabId);
+      const thread = needsResume ? requireThread(await window.wuu.resumeThread(threadId), "thread/resume did not return a thread") : cached;
+      signal?.throwIfAborted();
+      if (activeThreadForState(this.state)?.id !== parentThreadId || thread.id !== threadId || thread.placement !== "side" ||
+        thread.parent_id !== parentThreadId || (selection && thread.read_only) ||
+        (needsResume && selectionTarget && this.applicationPreview.sideChatForSelection(parentThreadId)?.id !== tabId)) {
+        throw new Error(translateCurrent("sideThread.unavailable"));
       }
-    } else {
-      const draft = emptyComposerDraft();
-      draft.prompt = prompt ?? "";
-      if (selection?.type === "response") draft.selections = [structuredClone(selection.response)];
-      if (selection?.type === "file") {
-        const part = buildFileSelectionPart(structuredClone(selection.file), "quote");
-        draft.prompt = part.text + draft.prompt;
-        rememberCollapsedPromptParts(tabId, draft.prompt, [part, { type: "text", text: prompt ?? "" }]);
+      if (needsResume) {
+        this.updateState(state => ({ ...state, threads: upsertThread(state.threads, thread),
+          sessionTabs: ensureSessionTab(state.sessionTabs, createThreadSessionTab(thread, context, this.getComposerDraft(ownerTabId))) }));
       }
-      const tab = { ...createDraftSessionTab(tabId, context, draft), sideParentThreadId: parentThreadId };
-      this.updateState(state => ({ ...state, sessionTabs: [...state.sessionTabs, tab] }));
     }
+    const newDraft = !threadId && !existing;
+    if (newDraft || selection?.type === "file") {
+      const draft = newDraft ? emptyComposerDraft() : this.getComposerDraft(ownerTabId);
+      if (newDraft) draft.prompt = prompt ?? "";
+      if (selection?.type === "file") {
+        const storageKey = threadId ?? ownerTabId;
+        const parts = withFileSelectionPart(readCollapsedPromptParts(storageKey, draft.prompt) ?? [{ type: "text", text: draft.prompt }],
+          buildFileSelectionPart(structuredClone(selection.file), "quote"));
+        draft.prompt = parts.map(part => part.text).join("");
+        rememberCollapsedPromptParts(storageKey, draft.prompt, parts);
+      }
+      if (newDraft) {
+        const tab = { ...createDraftSessionTab(tabId, context, draft), sideParentThreadId: parentThreadId };
+        this.updateState(state => ({ ...state, sessionTabs: [...state.sessionTabs, tab] }));
+      } else {
+        this.setComposerDraft(ownerTabId, draft);
+      }
+    }
+    if (selection?.type === "response") this.addResponseSelection({ ownerTabId, selection: selection.response });
     this.applicationPreview.openSideChat({ id: tabId, kind: "side-chat", parentThreadID: parentThreadId, threadID: threadId });
     await this.applicationNavigation.invoke("navigation.reveal-region", { region: "auxiliary" }, signal);
     if (prompt?.trim() && !threadId) {
@@ -1656,6 +1684,7 @@ export class ApplicationController implements HostApplicationService {
         const { attachmentId } = input as ApplicationActionMapV1["composer.resolve-attachment"]["input"];
         return this.draftResources.resolve(attachmentId, action === "composer.retry-attachment");
       }
+      case "composer.add-response-selection": return this.addResponseSelection(input as ApplicationActionMapV1["composer.add-response-selection"]["input"]);
       case "composer.update-side-draft": {
         const { ownerTabId, draft } = input as ApplicationActionMapV1["composer.update-side-draft"]["input"];
         const owner = this.state.sessionTabs.find(tab => tab.id === ownerTabId);

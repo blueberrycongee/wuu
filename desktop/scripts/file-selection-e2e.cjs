@@ -1,6 +1,7 @@
 // Build and run from desktop: npm run test:e2e:file-selection
 // To rerun an existing build: ./node_modules/.bin/electron scripts/file-selection-e2e.cjs
 // WUU_E2E_VISIBLE=true shows the fixture window. WUU_E2E_OUTPUT selects artifacts.
+// Pass --side-chat to run the attached conversation journey alone.
 // CI may select WUU_FILE_SELECTION_SHARD=1/2 or 2/2; absent runs all variants.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -46,7 +47,8 @@ async function run() {
   report.rendererEntrySHA256 = createHash("sha256").update(fs.readFileSync(renderer)).digest("hex");
   report.electronSHA256 = createHash("sha256").update(fs.readFileSync(process.execPath)).digest("hex");
   // Pairwise visual coverage, with every action repeated on all three formats.
-  const variants = selectVariants(process.env.WUU_FILE_SELECTION_SHARD);
+  const sideChatOnly = process.argv.includes("--side-chat");
+  const variants = sideChatOnly ? selectVariants().filter(row => row.name === "light-default-wide") : selectVariants(process.env.WUU_FILE_SELECTION_SHARD);
   for (const variant of variants) {
     phase = `${variant.name}: startup`;
     win = new BrowserWindow({
@@ -75,6 +77,12 @@ async function run() {
       document.documentElement.style.setProperty("--ui-font-size", `${size}px`);
       window.dispatchEvent(new Event("wuu-content-size-change"));
     }, variant);
+    if (sideChatOnly) {
+      await verifySideChatTabs(variant);
+      win.destroy();
+      win = undefined;
+      continue;
+    }
     await openFiles();
     for (const file of ["selection-guide.md", "selection-code.ts", "selection-notes.txt"]) {
       const label = `${variant.name}-${path.extname(file).slice(1)}`;
@@ -353,7 +361,8 @@ async function run() {
   assert.deepEqual(report.errors, [], "Unexpected runtime or network errors");
   report.completed = true;
   writeReport();
-  console.log(`PASS ${report.cases.length} file selection cases. Report and screenshots: ${output}`);
+  const summary = sideChatOnly ? "side chat" : `${report.cases.length} file selection cases`;
+  console.log(`PASS ${summary}. Report and screenshots: ${output}`);
 }
 
 async function verifyMixedSentSelections(variant) {
@@ -454,6 +463,75 @@ async function verifySideChatTabs(variant) {
   await click(`${side} .side-chat-inherited-toggle`);
   await waitFor(selector => document.querySelector(selector)?.innerText.includes("Prior parent answer"), "inherited context expanded", side);
   await screenshot("side-chat-inherited-context");
+
+  phase = "quote a side reply in its own conversation";
+  const mainDraft = "Keep this draft in the main conversation.";
+  await fill("[data-main-conversation-composer] textarea", mainDraft);
+  const source = await evaluate(selector => {
+    const panel = document.querySelector(selector);
+    const article = [...panel.querySelectorAll("article[data-response-item-id]")]
+      .find(article => article.querySelector(".agent-text")?.textContent === "Side question answered.");
+    const text = article.querySelector(".agent-text p");
+    text.scrollIntoView({ block: "center" });
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+    return { thread_id: panel.dataset.threadId, turn_id: article.dataset.responseTurnId, item_id: article.dataset.responseItemId };
+  }, side);
+  await clickButton(".response-selection-toolbar", "Quote");
+  await clickButton(".response-selection-toolbar", "Add quote");
+  await waitFor(selector => document.querySelector(selector)?.contains(document.activeElement)
+    && document.activeElement.matches('[data-wuu-component="composer-input"]')
+    && Boolean(document.querySelector(`${selector} .response-selection-list-trigger`)), "quote and focus in the side composer", side);
+  assert.equal(await evaluate(composerValue), mainDraft);
+  assert.equal(await evaluate(() => Boolean(document.querySelector("[data-main-conversation-composer] .response-selection-list-trigger"))), false);
+  await screenshot("side-chat-quote-in-own-composer");
+  await click(`${side} .response-selection-list-trigger`);
+  await screenshot("side-chat-quote-list");
+  await click(".response-selection-list-source");
+  await waitFor(source => document.activeElement?.dataset.responseItemId === source.item_id
+    && document.activeElement.closest("[data-thread-id]")?.dataset.threadId === source.thread_id, "original side reply focused", source);
+  const followUp = "Explain this side reply.";
+  await fill(`${side} textarea`, followUp);
+  await evaluate(() => {
+    const passage = document.querySelector('.conversation-pane [data-response-item-id="selection-welcome"] .agent-text p');
+    passage.scrollIntoView({ block: "center" });
+    const range = document.createRange();
+    range.selectNodeContents(passage);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await clickButton(".response-selection-toolbar", "Ask in side chat");
+  await waitFor(({ side, followUp }) => document.activeElement === document.querySelector(`${side} textarea`)
+    && document.activeElement.value === followUp && document.querySelector(`${side} .response-selection-list-trigger`)?.textContent.includes("2 quotes"),
+    "main quote joins the active side draft and returns focus", { side, followUp });
+  assert.equal(await evaluate(selector => document.querySelectorAll(selector).length, tab), 1);
+  await screenshot("side-chat-collects-main-and-side-quotes");
+  // A file tab temporarily covers the side conversation that owns this draft.
+  await openFiles();
+  await openFile("selection-guide.md");
+  const fileQuote = "formatted words";
+  await selectFile("selection-guide.md", fileQuote);
+  await clickButton(".file-selection-action-menu", "Ask in side chat");
+  await waitFor(({ side, followUp }) => document.activeElement === document.querySelector(`${side} textarea`)
+    && document.activeElement.value === followUp && Boolean(document.querySelector(`${side} .composer-file-selection-card`)),
+    "file quote added to the same side draft", { side, followUp });
+  assert.equal(await evaluate(selector => document.querySelectorAll(selector).length, tab), 1);
+  await press("Enter");
+  await waitFor(({ source, fileQuote }) => window.selectionE2E.snapshot().submissions.some(send =>
+    send.threadId === source.thread_id && send.contentParts?.some(part => part.type === "file_selection" && part.source.quote === fileQuote)
+    && send.contentParts.some(part => part.type === "response_selection"
+      && part.selection.source.thread_id === window.selectionE2E.snapshot().thread.id && part.selection.source.item_id === "selection-welcome")
+    && send.contentParts.some(part => part.type === "response_selection"
+      && part.selection.text === "Side question answered." && part.selection.source.thread_id === source.thread_id
+      && part.selection.source.item_id === source.item_id && part.selection.source.turn_id === source.turn_id)), "mixed quotes sent with their sources", { source, fileQuote });
+  if (await evaluate(() => document.querySelector(".app-shell").classList.contains("right-panel-globalized"))) await press("Escape");
+
   await ask(second);
   assert.equal(await evaluate(selector => document.querySelectorAll(selector).length, tab), 2);
   await evaluate(() => {
@@ -487,7 +565,7 @@ async function verifySideChatTabs(variant) {
   }, "promoted conversation shows both its own and inherited history", second);
   await click(".sidebar-session-row:not(:has(.thread-row-fork-icon)) .thread-row-main");
   assert.equal((await snapshot()).sideChats.filter(row => row.placement === "side").length, 1);
-  report.sideChatChecks = { variant, checks: ["independent-side-tabs", "collapsed-inherited-context", "close-and-reopen", "promote-to-main"] };
+  report.sideChatChecks = { variant, checks: ["independent-side-tabs", "quote-side-reply-and-send", "append-main-quote-to-active-side-draft", "append-file-quote-to-last-side-draft", "collapsed-inherited-context", "close-and-reopen", "promote-to-main"] };
   writeReport();
 }
 

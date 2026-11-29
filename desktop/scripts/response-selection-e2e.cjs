@@ -1,3 +1,5 @@
+const { createHash } = require("node:crypto");
+const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const browserPreview = process.argv.includes("--browser-preview");
@@ -483,7 +485,11 @@ async function run() {
     report.errors.push(`Unexpected network request: ${details.url}`);
     callback({ cancel: true });
   });
-  await win.loadFile(process.env.WUU_E2E_RENDERER || path.join(desktop, "out/renderer/index.html"));
+  const renderer = process.env.WUU_E2E_RENDERER || path.join(desktop, "out/renderer/index.html");
+  report.sourceCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: desktop, encoding: "utf8" }).trim();
+  report.rendererEntrySHA256 = createHash("sha256").update(fs.readFileSync(renderer)).digest("hex");
+  report.electronSHA256 = createHash("sha256").update(fs.readFileSync(process.execPath)).digest("hex");
+  await win.loadFile(renderer);
   await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
   await until(() => [...document.querySelectorAll('.thread-row-main')].some(row => row.textContent.includes('Selection main')),
     "selection fixture in sidebar");
@@ -512,6 +518,14 @@ async function run() {
   await screenshot("toolbar-actions");
   await click(".response-selection-toolbar .selection-action-comment-toggle");
   await screenshot("comment-empty-single-line");
+  await input(".response-selection-toolbar textarea", "Typed first.");
+  await click(".response-selection-toolbar .composer-dictation-button");
+  await evaluate(() => window.dispatchEvent(new Event("blur")));
+  await click(".response-selection-toolbar .composer-dictation-stop:not(:disabled)");
+  await until(() => document.querySelector(".response-selection-toolbar textarea")?.value === "Typed first.\nDictated comment",
+    "dictation result stays editable before confirming the quote");
+  report.cases.push("synthetic dictation appends to the editable comment and tolerates permission-window blur");
+  await input(".response-selection-toolbar textarea", "");
   // Real Chromium input insertion, not a React setter, protects the restored-Range
   // focus contract: typing must enter the comment rather than replace the quote.
   const firstLine = comment.split("\n")[0];
@@ -658,19 +672,26 @@ async function run() {
       return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth + 1 && rect.top >= 0 && rect.bottom <= innerHeight + 1;
     }, "quote editor within viewport");
     await checkAnnotationPanel(`${theme}-${width}-${font}-quote`);
+    if (width === 1200 && theme === "light") await screenshot("quote-list-desktop");
     const shownQuote = await evaluate(() => document.querySelector(".composer-response-selection-quote")?.textContent);
     // Chromium Selection text inserts rendered paragraph breaks that DOM
     // textContent intentionally omits. Compare against the native selection,
     // not concatenated DOM text; the source offsets still refer to textContent.
     if (shownQuote !== multilineSelection.renderedText) throw new Error(`Annotation quote lost original whitespace or text: ${JSON.stringify({ expected: multilineSelection.renderedText, actual: shownQuote })}`);
     await click(".response-selection-list-edit");
-    await input(".composer-response-selection-comment", longComment);
+    await input(".response-selection-list-row textarea", longComment);
     await checkAnnotationPanel(`${theme}-${width}-${font}-long-comment`);
+    await until(() => {
+      const panel = document.querySelector(".response-selection-list-panel").getBoundingClientRect();
+      const editor = document.querySelector(".response-selection-list-panel .selection-comment-editor").getBoundingClientRect();
+      return editor.top >= panel.top && editor.bottom <= panel.bottom;
+    }, "expanded comment and confirm button remain visible");
     await screenshot(`${theme}-${width}-${font}`);
+    await click(".response-selection-list-panel .selection-action-comment-submit");
     await closeQuotePanel();
     await click(card);
     await click(".response-selection-list-edit");
-    await until(expected => document.querySelector(".composer-response-selection-comment")?.value === expected,
+    await until(expected => document.querySelector(".response-selection-list-row textarea")?.value === expected,
       "long comment survives dismissal and reopening", longComment);
     await checkAnnotationPanel(`${theme}-${width}-${font}-reopened`);
     await closeQuotePanel();
