@@ -237,6 +237,7 @@ function WorkspaceRightPanel(props: PanelFixtureProps): JSX.Element {
   React.useEffect(() => () => previewContent.dispose(), [previewContent]);
   const snapshot = {
     connection: { status: "connected" },
+    composer: { running: props.terminalThread?.status === "in_progress" },
     tabs: { activeTabId: "draft:one" },
     previewWorkspace: { ownerTabId: "draft:one", tabs: props.tabs, activeTabId: props.activeTabID, activeFileTabId: props.activeFileTabID,
       ...(!props.legacyPreview ? { conversationOpen: true } : {}),
@@ -841,7 +842,7 @@ describe("WorkspaceRightPanel", () => {
     const nextProps = { ...props, tabs: [tab, nextTab], activeTabID: nextTab.id, activeFileTabID: nextTab.id };
     await act(async () => root!.render(<WorkspaceRightPanel {...nextProps} focusedComposer={<div>Compose</div>} />));
     const nextComposer = container!.querySelector<HTMLElement>(".workspace-document-composer")!;
-    const nextContent = container!.querySelector<HTMLElement>(contentSelector)!;
+    const nextContent = nextComposer.closest<HTMLElement>(contentSelector)!;
     expect(observations.has(nextComposer)).toBe(true);
     if (kind === "artifact") {
       expect(nextComposer).not.toBe(composer);
@@ -1033,10 +1034,11 @@ describe("WorkspaceRightPanel", () => {
     const fileA = workspaceFileViewTab({ context, path: "src/a.ts" });
     const fileB = workspaceFileViewTab({ context, path: "src/b.ts" });
     const tabs: WorkspaceViewTab[] = [fileA, fileB];
+    const props = baseProps();
 
     mount(
       <WorkspaceRightPanel
-        {...baseProps()}
+        {...props}
         tabs={tabs}
         activeTabID={fileA.id}
         activeFileTabID={fileA.id}
@@ -1051,7 +1053,7 @@ describe("WorkspaceRightPanel", () => {
     act(() => {
       root?.render(
         <WorkspaceRightPanel
-          {...baseProps()}
+          {...props}
           tabs={tabs}
           activeTabID={fileB.id}
           activeFileTabID={fileB.id}
@@ -1071,7 +1073,7 @@ describe("WorkspaceRightPanel", () => {
     act(() => {
       root?.render(
         <WorkspaceRightPanel
-          {...baseProps()}
+          {...props}
           tabs={tabs}
           activeTabID={fileA.id}
           activeFileTabID={fileA.id}

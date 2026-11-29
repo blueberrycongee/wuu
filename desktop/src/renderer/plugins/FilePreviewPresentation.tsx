@@ -103,9 +103,9 @@ function PublicFilePreviewPresentation(props: FilePreviewPresentationProps): JSX
   const snapshot = useMemo(() => toFilePreviewSnapshot(props), [props.workspaceRoot,
     props.workspaceRelativePath, props.file, props.text, props.selection, props.loading, props.error]);
   const Slot = context.slots?.Slot;
-  return Slot ? <Slot name="wuu.default-preview/content.preview" context={{
-    snapshot, resource: Object.freeze({ root: props.workspaceRoot, path: props.workspaceRelativePath }),
-  }} fallback={props.fallback} /> : <>{props.fallback}</>;
+  const slotContext = useMemo(() => ({ snapshot, resource: Object.freeze({ root: props.workspaceRoot, path: props.workspaceRelativePath }) }),
+    [snapshot, props.workspaceRoot, props.workspaceRelativePath]);
+  return Slot ? <Slot name="wuu.default-preview/content.preview" context={slotContext} fallback={props.fallback} /> : <>{props.fallback}</>;
 }
 
 function LegacyFilePreviewPresentation({

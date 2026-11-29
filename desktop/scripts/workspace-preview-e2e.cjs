@@ -123,6 +123,8 @@ if (process.argv.includes("--pdf-fixtures-only")) {
       import { createRoot } from "react-dom/client";
       import { I18nProvider } from "/src/renderer/i18n";
       import { WuuUIRoot } from "/src/renderer/ui/layers/UILayerHost";
+      import { ApplicationPreviewContent } from "/src/renderer/plugins/ApplicationPreviewContent";
+      import { PreviewContentProvider } from "/src/renderer/PreviewContentContext";
       import { WorkspaceReviewPanel } from "/src/renderer/WorkspaceReviewPanels";
       import { ApplicationEnvironment } from "/src/renderer/plugins/ApplicationEnvironment";
       import { applyMessageFlowFontSize } from "/src/renderer/MessageFlowFontSizeSection";
@@ -135,12 +137,22 @@ if (process.argv.includes("--pdf-fixtures-only")) {
         { path: "one.ts", status: "modified", additions: 1, deletions: 1 },
         { path: "lib/two.ts", status: "modified", additions: 1, deletions: 1 },
       ];
+      let revision = 2;
+      window.editReviewFile = path => {
+        revision++;
+        window.dispatchEvent(new CustomEvent("review-fixture-change", { detail: path }));
+      };
       const status = { is_repo: true, branch: "preview", dirty_count: 2, diff: { files: 2, additions: 2, deletions: 2 } };
       Object.defineProperty(window, "wuu", { value: {
         initialLanguagePreference: "en-US",
+        watchWorkspaceFile: async (path, _root, listener) => {
+          const changed = event => { if (event.detail === path) listener({ type: "changed" }); };
+          window.addEventListener("review-fixture-change", changed);
+          return () => window.removeEventListener("review-fixture-change", changed);
+        },
         listGitChanges: async () => ({ is_repo: true, root: "/synthetic", files }),
         readGitFileDiff: async (path) => ({ is_repo: true, path, status: "modified", additions: 1, deletions: 1, patch: "",
-          original_text: "export const revision = 1;", modified_text: "export const revision = 2;", truncated: false }),
+          original_text: "export const revision = 1;", modified_text: "export const revision = " + revision + ";", truncated: false }),
       } });
       const environment = new ApplicationEnvironment({
         getSource: () => ({ contextKey: "preview", root: "/synthetic", status }),
@@ -148,19 +160,24 @@ if (process.argv.includes("--pdf-fixtures-only")) {
       });
       createRoot(document.getElementById("root")).render(
         <I18nProvider><WuuUIRoot><div style={{width: Number(query.get("width")) || 900, height: "100vh"}}>
-          <WorkspaceReviewPanel environment={environment} />
+          <PreviewContentProvider service={new ApplicationPreviewContent(window.wuu)}><WorkspaceReviewPanel environment={environment} /></PreviewContentProvider>
         </div></WuuUIRoot></I18nProvider>);
     `);
     const pdfRoot = path.join(run, "pdf");
     fs.mkdirSync(pdfRoot);
     fs.writeFileSync(path.join(pdfRoot, "index.html"), '<div id="root"></div><script type="module" src="./fixture.tsx"></script>');
     fs.writeFileSync(path.join(pdfRoot, "fixture.tsx"), `
-      import { useState } from "react";
+      import { useState, useMemo, useRef } from "react";
       import { createRoot } from "react-dom/client";
       import { I18nProvider } from "/src/renderer/i18n";
       import { WuuUIRoot } from "/src/renderer/ui/layers/UILayerHost";
       import { WorkspaceFilePreview } from "/src/renderer/WorkspaceFiles";
       import { FileSelectionProvider } from "/src/renderer/FileSelectionContext";
+      import { ApplicationFileSelection } from "/src/renderer/plugins/ApplicationFileSelection";
+      import { ApplicationPreviewContent } from "/src/renderer/plugins/ApplicationPreviewContent";
+      import { PreviewContentProvider } from "/src/renderer/PreviewContentContext";
+      import { BrowserControlsProvider } from "/src/renderer/BrowserControlsContext";
+      import { emptyComposerDraft, initialState } from "/src/renderer/AppState";
       import { readCollapsedPromptParts } from "/src/renderer/ComposerCollapsedPrompt";
       import { applyMessageFlowFontSize } from "/src/renderer/MessageFlowFontSizeSection";
       // PDFViewer requires the main PDF.js module before its first evaluation.
@@ -172,7 +189,7 @@ if (process.argv.includes("--pdf-fixtures-only")) {
       document.documentElement.dataset.theme = query.get("theme") || "light";
       document.documentElement.dataset.platform = "darwin";
       applyMessageFlowFontSize(Number(query.get("size")) || 14);
-      const context = { cwd: "/synthetic", thread_id: "pdf-retry" };
+      const context = { kind: "no_project", cwd: "/synthetic" };
       window.pdfReads = [];
       window.pdfParts = [];
       window.pdfExternalURLs = [];
@@ -222,14 +239,32 @@ if (process.argv.includes("--pdf-fixtures-only")) {
             renderable_kind: "pdf", renderable_url: location.origin + "/__pdf__/" + path };
         },
       } });
+      const target = { ownerTabId: "pdf-retry" };
+      const previewContent = new ApplicationPreviewContent(window.wuu);
+      const browser = { openExternal: window.wuu.openExternal };
       function Fixture() {
         const [selected, setSelected] = useState();
         const [draft, setDraft] = useState("Keep this conversation draft");
+        const draftRef = useRef(emptyComposerDraft());
+        draftRef.current = { ...draftRef.current, prompt: draft };
+        const application = useMemo(() => {
+          const state = { ...initialState, activeContext: context, initialized: {}, activeSessionTabID: target.ownerTabId,
+            sessionTabs: [{ id: target.ownerTabId, kind: "draft", context, ...emptyComposerDraft() }] };
+          const subscribe = () => () => {};
+          const fileSelection = new ApplicationFileSelection({
+            getState: () => state, subscribeState: subscribe, isNavigationPending: () => false,
+            getDraft: () => draftRef.current, setDraft: (_id, value) => {
+              draftRef.current = value; setDraft(value.prompt);
+              window.pdfParts = readCollapsedPromptParts(target.ownerTabId, value.prompt);
+            },
+            previewContent, side: { available: () => false },
+          });
+          return { subscribe, getSnapshot: () => ({ connection: { status: "connected" } }), fileSelection };
+        }, []);
         const [navigationAnchor, setNavigationAnchor] = useState();
         const [previewActive, setPreviewActive] = useState(true);
-        return <FileSelectionProvider ownerKey="pdf-retry" getPrompt={() => draft}
-          setPrompt={value => { setDraft(value); window.pdfParts = readCollapsedPromptParts("pdf-retry", value); }}
-          onEdit={async () => false} onOpenFile={setSelected}>
+        return <BrowserControlsProvider service={browser}><PreviewContentProvider service={previewContent}>
+          <FileSelectionProvider application={application} source={target}>
           <div style={{display: "grid", gridTemplateColumns: "minmax(180px, 1fr) minmax(0, 1fr)", height: "100vh"}}>
             <section aria-label="Conversation"><textarea aria-label="Draft" value={draft} onChange={event => setDraft(event.target.value)} />
               {["transient", "corrupt", "stale", "close", "replacement", "changed", "metadata", "metadata-stale", "metadata-close", "navigation", "navigation-other"].map(name =>
@@ -244,7 +279,7 @@ if (process.argv.includes("--pdf-fixtures-only")) {
                 anchor={selected.startsWith("navigation") ? navigationAnchor : "pdf-page=2"} /> : null}
             </aside>
           </div>
-        </FileSelectionProvider>;
+        </FileSelectionProvider></PreviewContentProvider></BrowserControlsProvider>;
       }
       createRoot(document.getElementById("root")).render(<I18nProvider><WuuUIRoot><Fixture /></WuuUIRoot></I18nProvider>);
     `);
@@ -436,6 +471,10 @@ if (process.argv.includes("--pdf-fixtures-only")) {
       await waitFor('document.querySelector(".workspace-review-row")');
       await click(".workspace-review-row");
       await waitFor('document.querySelector(".workspace-diff diffs-container")?.shadowRoot?.querySelector("[data-line]")');
+      const diffHost = 'document.querySelector(".workspace-diff diffs-container")';
+      await evaluate(`window.originalReviewHost = ${diffHost}; window.editReviewFile(document.querySelector(".workspace-diff").dataset.path)`);
+      await waitFor(`${diffHost}?.shadowRoot?.textContent.includes("export const revision = 3;")`);
+      assert.equal(await evaluate(`window.originalReviewHost === ${diffHost}`), true, "updating the same path retains the diff view");
       for (const theme of ["light", "dark"]) {
         for (const size of [14, 20]) {
           await window.loadURL(`${base}${review}?theme=${theme}&size=${size}&width=900`);

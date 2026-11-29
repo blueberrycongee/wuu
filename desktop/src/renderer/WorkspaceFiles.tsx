@@ -1,10 +1,12 @@
+import { observePreviewReads } from "./observePreviewReads";
+import { sameSnapshotValue } from "./plugins/ImmutableSnapshot";
 import { showActionErrorToast, showErrorToast } from "./Toast";
 import { workspacePdfRevision } from "./PdfSelection";
 import { ThreadContextMenu, copyToClipboard } from "./ThreadContextMenu";
 import { usePreviewContent } from "./PreviewContentContext";
-import { preparePresortedFileTreeInput } from "@pierre/trees";
+import { type FileTreeBatchOperation, preparePresortedFileTreeInput } from "@pierre/trees";
 import { FileTree, useFileTree } from "@pierre/trees/react";
-import { type CSSProperties, Suspense, lazy, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   PreviewDirectoryV1 as WorkspaceDirectoryListResult,
   PreviewFileV1 as WorkspaceFileReadResult,
@@ -177,107 +179,87 @@ export function WorkspaceFileTree({
   onOpenFile: (path: string) => void;
 }): JSX.Element {
   const { service } = usePreviewContent();
-  const { locale, t } = useI18n();
-  const [directories, setDirectories] = useState<Record<string, WorkspaceDirectoryListResult>>({});
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string>();
-  const [reloadGeneration, setReloadGeneration] = useState(0);
-  const loadingDirectoriesRef = useRef(new Set<string>());
-  const directoryGenerationRef = useRef(0);
+  const { t } = useI18n();
   const workspaceRoot = activeContext?.cwd;
-  const selectedWorkspaceFilePath = useMemo(
-    () => normalizeSelectedWorkspaceFilePath(selectedFilePath, workspaceRoot),
-    [selectedFilePath, workspaceRoot]
-  );
-
-  useEffect(() => {
-    directoryGenerationRef.current += 1;
-    loadingDirectoriesRef.current = new Set();
-    if (!open || !workspaceRoot) {
-      setDirectories({});
-      setLoading(false);
-      setError(undefined);
-      return;
-    }
-    let cancelled = false;
+  const [scope, setScope] = useState({ service, workspaceRoot });
+  const [directories, setDirectories] = useState<Record<string, WorkspaceDirectoryListResult>>({});
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState(0);
+  if (scope.service !== service || scope.workspaceRoot !== workspaceRoot) {
+    setScope({ service, workspaceRoot });
     setDirectories({});
-    setLoading(true);
+    setExpanded([]);
     setError(undefined);
-    void service.listDirectory({ path: "", root: workspaceRoot }).then((result) => {
-      if (!cancelled) setDirectories({ "": result });
-    }).catch((nextError) => {
-      if (!cancelled) setError(desktopApiErrorMessage(nextError, translateCurrent("workspace.files.readFailed")));
-    }).finally(() => {
-      if (!cancelled) setLoading(false);
+  }
+  const updateExpanded = useCallback((paths: string[]) => {
+    setExpanded(current => sameSnapshotValue(current, paths) ? current : paths);
+  }, []);
+  const receive = useCallback((path: string, result: WorkspaceDirectoryListResult) => {
+    if (!path) setError(undefined);
+    setDirectories(current => {
+      const previous = current[path];
+      if (sameSnapshotValue(previous, result)) return current;
+      if (path) {
+        const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
+        if (!current[parent]?.entries.some(entry => entry.path === path + "/")) return current;
+      }
+      const next = { ...current, [path]: result };
+      const remaining = new Set(result.entries.map(entry => entry.path));
+      for (const entry of previous?.entries ?? []) {
+        if (entry.kind !== "directory" || remaining.has(entry.path)) continue;
+        for (const cached of Object.keys(next)) {
+          if ((cached + "/").startsWith(entry.path)) delete next[cached];
+        }
+      }
+      return next;
     });
-    return () => {
-      cancelled = true;
-      directoryGenerationRef.current += 1;
-    };
-  }, [service, open, workspaceRoot, locale, reloadGeneration]);
-
-  if (!workspaceRoot) {
-    return <WorkspacePanelEmpty title={t("workspace.files.noWorkspace")} />;
-  }
-
-  if (loading && !directories[""]) {
-    return <WorkspacePanelEmpty title={t("workspace.files.reading")} />;
-  }
-
-  if (error) {
-    return <WorkspacePanelEmpty
-      title={t("workspace.files.readFailedTitle")}
-      description={error}
-      action={<button type="button" className="secondary-button" onClick={() => setReloadGeneration(value => value + 1)}>
-        {t("appState.retryAction")}
-      </button>}
-    />;
-  }
-
+  }, []);
+  const failed = useCallback((path: string, reason: unknown) => {
+    if (path) showErrorToast(reason, translateCurrent("workspace.files.readDirectoryFailed"));
+    else setError(desktopApiErrorMessage(reason, translateCurrent("workspace.files.readFailed")));
+  }, []);
+  if (!workspaceRoot) return <WorkspacePanelEmpty title={t("workspace.files.noWorkspace")} />;
   const rootDirectory = directories[""];
-  if (!rootDirectory || rootDirectory.entries.length === 0) {
-    return <WorkspacePanelEmpty title={t("workspace.files.empty")} description={formatWorkspaceRoot(workspaceRoot)} />;
-  }
-
-  return (
-    <div className="workspace-file-panel">
-      {rootDirectory.truncated ? <div className="workspace-file-tree-limit">{t("workspace.files.truncated")}</div> : null}
-      <WorkspaceFileTreeView
-        key={workspaceRoot}
-        directories={directories}
-        workspaceRoot={rootDirectory.root}
-        selectedFilePath={selectedWorkspaceFilePath}
-        onOpenFile={onOpenFile}
-        onLoadDirectory={(path) => {
-          if (directories[path] || loadingDirectoriesRef.current.has(path)) return;
-          const generation = directoryGenerationRef.current;
-          const pending = loadingDirectoriesRef.current;
-          pending.add(path);
-          void service.listDirectory({ path, root: workspaceRoot }).then((result) => {
-            if (directoryGenerationRef.current === generation) {
-              setDirectories((current) => ({ ...current, [path]: result }));
-            }
-          }).catch((nextError) => {
-            // A subdirectory that fails to expand must not collapse the whole
-            // panel: the shared error state renders the empty-page retry, which
-            // only reloads the root. Toast the failure; collapse and re-expand
-            // retries the load.
-            if (directoryGenerationRef.current === generation) {
-              showErrorToast(nextError, translateCurrent("workspace.files.readDirectoryFailed"));
-            }
-          }).finally(() => pending.delete(path));
-        }}
-      />
-    </div>
-  );
+  const observedDirectories = rootDirectory?.entries.length && !error ? ["", ...expanded] : [""];
+  return <>
+    {open && observedDirectories.map(path => <WorkspaceDirectoryObserver key={path}
+      path={path} root={workspaceRoot} receive={receive} failed={failed} retry={path ? 0 : retry} />)}
+    {error ? <WorkspacePanelEmpty title={t("workspace.files.readFailedTitle")} description={error}
+      action={<button type="button" className="secondary-button" onClick={() => setRetry(value => value + 1)}>
+        {t("appState.retryAction")}
+      </button>} />
+      : !rootDirectory ? <WorkspacePanelEmpty title={t("workspace.files.reading")} />
+      : rootDirectory.entries.length === 0 ? <WorkspacePanelEmpty title={t("workspace.files.empty")} description={formatWorkspaceRoot(workspaceRoot)} />
+      : <div className="workspace-file-panel">
+          {rootDirectory.truncated ? <div className="workspace-file-tree-limit">{t("workspace.files.truncated")}</div> : null}
+          <WorkspaceFileTreeView key={workspaceRoot} directories={directories} workspaceRoot={rootDirectory.root}
+            selectedFilePath={normalizeSelectedWorkspaceFilePath(selectedFilePath, workspaceRoot)}
+            onOpenFile={onOpenFile} onExpandedChange={updateExpanded} />
+        </div>}
+  </>;
 }
 
-const WorkspaceFileTreeView = memo(function WorkspaceFileTreeView({ directories, workspaceRoot, selectedFilePath, onOpenFile, onLoadDirectory }: {
+function WorkspaceDirectoryObserver({ root, path, receive, failed, retry }: {
+  root: string; path: string; retry: number;
+  receive: (path: string, result: WorkspaceDirectoryListResult) => void;
+  failed: (path: string, error: unknown) => void;
+}): null {
+  const { service } = usePreviewContent();
+  useEffect(() => {
+    const target = { root, path };
+    return observePreviewReads(service, target, signal => service.listDirectory(target, { signal }),
+      result => receive(path, result), error => failed(path, error)).stop;
+  }, [service, root, path, receive, failed, retry]);
+  return null;
+}
+
+const WorkspaceFileTreeView = memo(function WorkspaceFileTreeView({ directories, workspaceRoot, selectedFilePath, onOpenFile, onExpandedChange }: {
   directories: Record<string, WorkspaceDirectoryListResult>;
   workspaceRoot: string;
   selectedFilePath?: string;
   onOpenFile: (path: string) => void;
-  onLoadDirectory: (path: string) => void;
+  onExpandedChange: (paths: string[]) => void;
 }): JSX.Element {
   const { service } = usePreviewContent();
   const { locale, t } = useI18n();
@@ -304,7 +286,9 @@ const WorkspaceFileTreeView = memo(function WorkspaceFileTreeView({ directories,
   }
   const selectedFilePathRef = useRef(selectedFilePath);
   const onOpenFileRef = useRef(onOpenFile);
-  const onLoadDirectoryRef = useRef(onLoadDirectory);
+  const pathSet = useMemo(() => new Set(paths), [paths]);
+  const modelPaths = useRef(pathSet);
+  const revealedFilePath = useRef<string | undefined>(undefined);
   const syncingSelectionRef = useRef(false);
   const { model } = useFileTree({
     flattenEmptyDirectories: false,
@@ -330,29 +314,39 @@ const WorkspaceFileTreeView = memo(function WorkspaceFileTreeView({ directories,
   });
 
   useEffect(() => { onOpenFileRef.current = onOpenFile; }, [onOpenFile]);
-  useEffect(() => { onLoadDirectoryRef.current = onLoadDirectory; }, [onLoadDirectory]);
   useEffect(() => {
-    const addedPaths = paths.filter((path) => model.getItem(path) === null);
-    if (addedPaths.length > 0) {
-      model.batch(addedPaths.map((path) => ({ type: "add", path })));
+    const next = pathSet;
+    const operations: FileTreeBatchOperation[] = [];
+    for (const path of modelPaths.current) {
+      if (next.has(path)) continue;
+      // Removing the highest missing directory also removes its descendants.
+      if (parentDirectoryPathsForFile(path).some(parent => !next.has(parent + "/"))) continue;
+      operations.push({ type: "remove", path, recursive: true });
     }
-  }, [model, paths]);
-  useEffect(() => model.subscribe(() => {
-    for (const path of model.getSelectedPaths()) {
-      const item = model.getItem(path);
-      if (item && "isExpanded" in item && item.isExpanded()) onLoadDirectoryRef.current(path.replace(/\/$/, ""));
+    for (const path of next) {
+      if (!modelPaths.current.has(path)) operations.push({ type: "add", path });
     }
-    for (const path of paths) {
-      if (!path.endsWith("/")) continue;
-      const item = model.getItem(path);
-      if (item && "isExpanded" in item && item.isExpanded()) onLoadDirectoryRef.current(path.replace(/\/$/, ""));
-    }
-  }), [model, paths]);
+    if (operations.length) model.batch(operations);
+    modelPaths.current = next;
+    const syncExpanded = () => {
+      const expanded = paths.filter(path => {
+        if (!path.endsWith("/")) return false;
+        const item = model.getItem(path);
+        return item && "isExpanded" in item && item.isExpanded();
+      });
+      const open = new Set(expanded);
+      onExpandedChange(expanded.filter(path => parentDirectoryPathsForFile(path).every(parent => open.has(parent + "/")))
+        .map(path => path.slice(0, -1)));
+    };
+    syncExpanded();
+    return model.subscribe(syncExpanded);
+  }, [model, paths, pathSet, onExpandedChange]);
   useEffect(() => {
     selectedFilePathRef.current = selectedFilePath;
+    if (revealedFilePath.current === selectedFilePath && selectedFilePath && model.getItem(selectedFilePath)) return;
+    revealedFilePath.current = undefined;
     if (!selectedFilePath) return;
     for (const parentPath of parentDirectoryPathsForFile(selectedFilePath)) {
-      onLoadDirectoryRef.current(parentPath);
       const parent = model.getItem(`${parentPath}/`);
       if (parent && "expand" in parent) parent.expand();
     }
@@ -367,6 +361,7 @@ const WorkspaceFileTreeView = memo(function WorkspaceFileTreeView({ directories,
     } finally {
       syncingSelectionRef.current = false;
     }
+    revealedFilePath.current = selectedFilePath;
     model.scrollToPath(selectedFilePath, { focus: false, offset: "nearest" });
   }, [model, paths, selectedFilePath]);
 
@@ -563,6 +558,16 @@ export function formatWorkspaceRoot(root: string): string {
   return segments.at(-1) ?? root;
 }
 
+function samePreviewFile(current: WorkspaceFileReadResult | undefined, next: WorkspaceFileReadResult): boolean {
+  // Media URLs point to disk and the hash covers only the preview prefix.
+  // PDF selection revisions also include mtime.
+  return current !== undefined && current.path === next.path && current.root === next.root
+    && current.text === next.text && current.sha256 === next.sha256 && current.size_bytes === next.size_bytes
+    && current.binary === next.binary && current.truncated === next.truncated
+    && current.renderable_url === next.renderable_url && current.renderable_kind === next.renderable_kind
+    && (!(next.renderable_kind === "pdf" || next.renderable_url && next.truncated) || current.mtime_ms === next.mtime_ms);
+}
+
 export function WorkspaceFilePreview({
   active = true,
   activeContext,
@@ -570,7 +575,8 @@ export function WorkspaceFilePreview({
   selectedFilePath,
   selection,
   anchor,
-  refreshKey,
+  running = false,
+  threadId,
   onOpenFile,
   onDirtyChange
 }: {
@@ -580,20 +586,25 @@ export function WorkspaceFilePreview({
   selectedFilePath?: string;
   selection?: WorkspaceFileSelection;
   anchor?: string;
-  refreshKey?: string;
+  running?: boolean;
+  threadId?: string;
   onOpenFile?: (path: string) => void;
   onDirtyChange?: (state: WorkspaceFileDirtyState) => void;
 }): JSX.Element {
   const { service } = usePreviewContent();
-  const { locale, t } = useI18n();
-  const [file, setFile] = useState<WorkspaceFileReadResult | undefined>(undefined);
-  const [draftText, setDraftText] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
+  const { t } = useI18n();
+  const [{ file, loading, error }, setPreview] = useState<{
+    file?: WorkspaceFileReadResult; loading: boolean; error?: string;
+  }>({ loading: true });
+  const text = file?.text ?? "";
+  const receiveFile = useCallback((result: WorkspaceFileReadResult) => {
+    setPreview(current => !current.loading && !current.error && samePreviewFile(current.file, result)
+      ? current : { file: result, loading: false });
+  }, []);
   const [presenterReloadKey, setPresenterReloadKey] = useState(0);
   const [exporting, setExporting] = useState(false);
   const editorViewStateRef = useRef<WorkspaceMonacoViewState | null>(null);
-  const loadedFileKeyRef = useRef<string | undefined>(undefined);
+  const observation = useRef<ReturnType<typeof observePreviewReads> | undefined>(undefined);
   const markdownHostRef = useRef<HTMLDivElement>(null);
   const fileScrollRef = useRef<HTMLDivElement>(null);
   const restoredScrollRef = useRef(false);
@@ -612,50 +623,29 @@ export function WorkspaceFilePreview({
   }, [selectedFileKey, service]);
   useEffect(() => {
     setExporting(false);
-  }, [selectedFileKey, service]);
+    setPreview({ loading: true });
+    editorViewStateRef.current = null;
+  }, [service, selectedFileKey]);
 
   useEffect(() => {
-    if (!selectedWorkspaceFilePath || !activeContext?.cwd) {
-      setFile(undefined);
-      setDraftText("");
-      setError(undefined);
-      setLoading(false);
-      return;
-    }
+    if (!active || !selectedWorkspaceFilePath || !activeContext?.cwd) return;
+    const target = { root: activeContext.cwd, path: selectedWorkspaceFilePath };
+    const reads = observePreviewReads(service, target, signal => service.readFile(target, { signal }), receiveFile, reason => {
+      const error = desktopApiErrorMessage(reason, translateCurrent("workspace.files.openFailed"));
+      setPreview(current => ({ file: current.file, loading: false, error }));
+    });
+    observation.current = reads;
+    return () => { observation.current = undefined; reads.stop(); };
+  }, [active, service, activeContext?.cwd, selectedWorkspaceFilePath, presenterReloadKey, receiveFile]);
 
-    let cancelled = false;
-    const fileKey = `${activeContext?.cwd ?? ""}\n${selectedWorkspaceFilePath}`;
-    const refreshing = loadedFileKeyRef.current === fileKey;
-    if (!refreshing) {
-      editorViewStateRef.current = null;
-      setFile(undefined);
-      setDraftText("");
-      setLoading(true);
+  const previousRun = useRef({ running, threadId, observation: observation.current });
+  useEffect(() => {
+    const previous = previousRun.current;
+    if (previous.running && !running && previous.threadId === threadId && previous.observation === observation.current) {
+      observation.current?.refreshIfUnobserved();
     }
-    setError(undefined);
-    void service.readFile({ path: selectedWorkspaceFilePath, root: activeContext.cwd })
-      .then((result) => {
-        if (!cancelled) {
-          loadedFileKeyRef.current = fileKey;
-          setFile(result);
-          setDraftText(result.text ?? "");
-        }
-      })
-      .catch((nextError) => {
-        if (!cancelled) {
-          setError(desktopApiErrorMessage(nextError, translateCurrent("workspace.files.openFailed")));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [service, activeContext?.cwd, selectedWorkspaceFilePath, locale, presenterReloadKey, refreshKey]);
+    previousRun.current = { running, threadId, observation: observation.current };
+  }, [running, threadId, active, service, selectedFileKey, presenterReloadKey]);
 
   const isMarkdown = Boolean(file && isMarkdownDocument(file.path));
   const isMarkdownReadingMode = isMarkdown && !selection;
@@ -678,7 +668,7 @@ export function WorkspaceFilePreview({
     const target = Array.from(markdownHostRef.current?.querySelectorAll<HTMLElement>("[id]") ?? [])
       .find((element) => element.id === anchor);
     target?.scrollIntoView({ block: "start" });
-  }, [active, anchor, draftText, isMarkdownReadingMode]);
+  }, [active, anchor, text, isMarkdownReadingMode]);
 
   useEffect(() => {
     onDirtyChange?.({
@@ -706,6 +696,10 @@ export function WorkspaceFilePreview({
     return <WorkspacePanelEmpty title={t("workspace.files.noContent")} />;
   }
 
+  const mediaVersion = file && (file.truncated ? file.sha256 + "-" + file.mtime_ms : file.sha256);
+  const mediaURL = file?.renderable_url?.startsWith("wuu-file://local/")
+    ? file.renderable_url + "?v=" + encodeURIComponent(mediaVersion ?? "")
+    : file?.renderable_url;
   const fallback = loading ? (
       <WorkspacePanelEmpty title={t("workspace.files.opening")} />
     ) : error ? (
@@ -721,7 +715,7 @@ export function WorkspaceFilePreview({
     ) : file.renderable_url ? (
       file.renderable_kind === "video" ? (
         <article className="workspace-file-preview readonly">
-          <VideoPreview src={file.renderable_url} title={file.path} active={active} />
+          <VideoPreview key={mediaVersion} src={mediaURL!} title={file.path} active={active} />
         </article>
       ) : file.renderable_kind === "pdf" ? (
         <article className="workspace-file-preview readonly">
@@ -734,7 +728,7 @@ export function WorkspaceFilePreview({
                 onRefresh={async (signal) => {
                   const refreshed = await service.readFile({ path: file.path, root: activeContext.cwd }, { signal });
                   if (signal.aborted || selectedFileKeyRef.current !== selectedFileKey) return false;
-                  setFile(refreshed);
+                  receiveFile(refreshed);
                   return refreshed.renderable_kind === "pdf"
                     && refreshed.renderable_url === file.renderable_url
                     && workspacePdfRevision(refreshed) === workspacePdfRevision(file);
@@ -745,7 +739,7 @@ export function WorkspaceFilePreview({
       ) : (
       <article className="workspace-file-preview readonly">
         <div className="workspace-file-image-preview">
-          <img src={file.renderable_url} alt={file.path} />
+          <img key={mediaVersion} src={mediaURL} alt={file.path} />
         </div>
       </article>
       )
@@ -766,14 +760,14 @@ export function WorkspaceFilePreview({
     ) : (
       <article className="workspace-file-preview readonly">
         {file.truncated ? <p className="workspace-file-preview-notice" role="status">{t("workspace.files.previewTruncated")}</p> : null}
-        <FileSelectionSurface key={`${activeContext.cwd}:${file.path}`} workspace={activeContext.cwd} path={file.path} text={draftText} active={active}>
+        <FileSelectionSurface key={`${activeContext.cwd}:${file.path}`} workspace={activeContext.cwd} path={file.path} text={text} active={active}>
           {(selectionControls) => (
             <div ref={fileScrollRef} className={`workspace-file-editor-scroll ${isMarkdownReadingMode ? "markdown-reading" : "code"}`}
               onScroll={event => { if (isMarkdownReadingMode && editorResourceID) writeWorkspacePreviewScroll(editorResourceID, event.currentTarget.scrollTop); }}>
               {isMarkdownReadingMode ? (
                 <MarkdownDocumentReading
                   ref={markdownHostRef}
-                  text={draftText}
+                  text={text}
                   cwd={activeContext.cwd}
                   documentPath={file.path}
                   onOpenFile={onOpenFile}
@@ -789,7 +783,7 @@ export function WorkspaceFilePreview({
                       path={file.path}
                       resourceID={editorResourceID ?? `${activeContext.cwd}:${file.path}`}
                       selection={selection}
-                      text={draftText}
+                      text={text}
                       readOnly
                       onViewStateChange={(viewState) => {
                         editorViewStateRef.current = viewState;
@@ -808,7 +802,7 @@ export function WorkspaceFilePreview({
       workspaceRoot={activeContext.cwd}
       workspaceRelativePath={selectedWorkspaceFilePath}
       file={file}
-      text={draftText}
+      text={text}
       selection={selection}
       loading={loading}
       error={error}

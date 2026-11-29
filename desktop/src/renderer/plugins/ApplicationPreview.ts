@@ -1,3 +1,4 @@
+import { createImmutableSnapshotProjector } from "./ImmutableSnapshot";
 import type { ApplicationPreviewActionMapV1, ApplicationPreviewWorkspaceV1 } from "../../../../packages/plugin-sdk/src/ui-preview";
 import type { Thread } from "../../shared/protocol";
 import { validPdfSelectionReference } from "../PdfSelection";
@@ -24,6 +25,7 @@ export class ApplicationPreview {
   private state: WorkspaceViewTabsState = readWorkspacePreviewRecovery();
   private conversationOpen = true;
   private snapshot: PreviewTabs;
+  private readonly immutable = createImmutableSnapshotProjector();
   private parentThreadID?: string;
   constructor(private readonly host: { artifacts?: () => import("../../../../packages/plugin-sdk/src/ui-artifacts").ApplicationArtifactsV1; getThreads: () => readonly Thread[]; changed: () => void; closeSideChat?: (tab: WorkspaceSideChatViewTab) => void }) {
     this.snapshot = this.project(this.state, true);
@@ -78,15 +80,11 @@ export class ApplicationPreview {
       ? state.activationHistory.findLast(id => tabs.some(tab => tab.id === id))
       : tabs.some(tab => tab.id === state.activeTabID) ? state.activeTabID : undefined;
     // Inputs are data-only; no origin WeakRef or render callbacks enter this owner.
-    const snapshot: PreviewTabs = structuredClone({ tabs,
+    const projectedTabs = this.immutable(tabs);
+    const previous = this.snapshot?.tabs;
+    const unchanged = previous?.length === projectedTabs.length && projectedTabs.every((tab, index) => tab === previous[index]);
+    return Object.freeze({ tabs: unchanged ? previous : projectedTabs,
       activeTabId, activeFileTabId: state.activeFileTabID, conversationOpen, conversationSelected });
-    const freeze = (value: unknown): void => {
-      if (!value || typeof value !== "object") return;
-      Object.values(value).forEach(freeze);
-      Object.freeze(value);
-    };
-    freeze(snapshot);
-    return snapshot;
   }
 
   private closeTabs(tabIds: readonly string[]): void {

@@ -1,5 +1,6 @@
 import type { ApplicationEnvironmentV1 } from "../../../packages/plugin-sdk/src/ui-environment";
-import { useSyncExternalStore, type RefObject } from "react";
+import { sameSnapshotValue } from "./plugins/ImmutableSnapshot";
+import { useMemo, useSyncExternalStore, type RefObject } from "react";
 import type { ApplicationServiceV1, UICompositionV1, ApplicationSnapshotV1 } from "../../../packages/plugin-sdk/src/ui";
 import type { TodoUpdate } from "../shared/protocol";
 import type { InspectorSnapshotV1 } from "../shared/workbench";
@@ -56,16 +57,21 @@ export function EnvironmentSideStack({
   onOpenCommit: () => void;
   onOpenPullRequest: () => void;
 }): JSX.Element | null {
-  const snapshot = useSyncExternalStore(application.subscribe, application.getSnapshot);
-  const git = useSyncExternalStore(environment.subscribe, environment.getSnapshot).status;
-  const primaryThread = snapshot.conversationWorkspace.threads.find(thread => thread.id === snapshot.conversationWorkspace.primaryThreadId);
-  const shouldRender = (visible || mounted) && snapshot.navigationWorkspace.initialized;
-
-  if (!shouldRender) {
-    return null;
-  }
-
-  const inspectorSnapshot = buildInspectorSnapshot(snapshot, git, todoUpdate);
+  const initialized = useSyncExternalStore(application.subscribe, () => application.getSnapshot().navigationWorkspace.initialized);
+  const workspaces = useSyncExternalStore(application.subscribe, () => application.getSnapshot().workspaces);
+  const activeTabId = useSyncExternalStore(application.subscribe, () => application.getSnapshot().tabs.activeTabId);
+  const primary = useSyncExternalStore(application.subscribe, useMemo(() => {
+    let previous: ReturnType<typeof inspectorThread>;
+    return () => {
+      const next = inspectorThread(application.getSnapshot());
+      if (!sameSnapshotValue(previous, next)) previous = next;
+      return previous;
+    };
+  }, [application]));
+  const git = useSyncExternalStore(listener => environment.subscribe(listener), () => environment.getSnapshot().status);
+  const inspectorContext = useMemo(() => ({ snapshot: buildInspectorSnapshot(workspaces, primary, activeTabId, git, todoUpdate) }),
+    [workspaces, primary, activeTabId, git, todoUpdate]);
+  if (!(visible || mounted) || !initialized) return null;
 
   return (
     <div
@@ -76,7 +82,7 @@ export function EnvironmentSideStack({
         onOpenWorktree={async path => { await application.invoke("workspace.open-worktree", { path }); onSetActiveMenu(null); }}
         panelRef={panelRef}
         motionState={closing ? "closing" : motionState}
-        thread={primaryThread}
+        thread={primary}
         environment={environment}
         activeMenu={activeMenu}
         running={running}
@@ -90,7 +96,7 @@ export function EnvironmentSideStack({
         onOpenPullRequest={onOpenPullRequest}
         pluginSections={
           <div className="plugin-inspector-sections" data-wuu-component="plugin-inspector-sections">
-            <slots.Slot name={`${slotOwner}/inspector.sections`} context={{ snapshot: inspectorSnapshot }} />
+            <slots.Slot name={`${slotOwner}/inspector.sections`} context={inspectorContext} />
           </div>
         }
       />
@@ -98,21 +104,29 @@ export function EnvironmentSideStack({
   );
 }
 
-function buildInspectorSnapshot(snapshot: ApplicationSnapshotV1, git: ReturnType<ApplicationEnvironmentV1["getSnapshot"]>["status"], todoUpdate?: TodoUpdate): InspectorSnapshotV1 {
-  const thread = snapshot.conversationWorkspace.threads.find(thread => thread.id === snapshot.conversationWorkspace.primaryThreadId);
-  const latestTurn = thread?.turns.at(-1);
-  const activeRoot = snapshot.workspaces.activeRoot;
-  const activeWorkspace = snapshot.workspaces.workspaces.find(workspace => workspace.id === snapshot.workspaces.activeWorkspaceId);
+function inspectorThread(snapshot: ApplicationSnapshotV1) {
+  const { threads, primaryThreadId } = snapshot.conversationWorkspace;
+  const thread = threads.find(thread => thread.id === primaryThreadId);
+  if (!thread) return undefined;
+  const turn = thread.turns.at(-1);
+  return { id: thread.id, status: thread.status, cwd: thread.cwd, worktree: thread.worktree,
+    turnId: turn?.id, turnStatus: turn?.status };
+}
+
+function buildInspectorSnapshot(workspaces: ApplicationSnapshotV1["workspaces"], thread: ReturnType<typeof inspectorThread>,
+  activeTabId: string | undefined, git: ReturnType<ApplicationEnvironmentV1["getSnapshot"]>["status"], todoUpdate?: TodoUpdate): InspectorSnapshotV1 {
+  const { activeRoot, activeWorkspaceId } = workspaces;
+  const activeWorkspace = workspaces.workspaces.find(workspace => workspace.id === activeWorkspaceId);
   const session = Object.freeze({
-    id: thread?.id || snapshot.tabs.activeTabId || undefined,
+    id: thread?.id || activeTabId || undefined,
     status: thread?.status === "in_progress" ? "running" as const : "idle" as const,
-    turnId: latestTurn?.id,
-    turnStatus: latestTurn?.status,
+    turnId: thread?.turnId,
+    turnStatus: thread?.turnStatus,
   });
   const workspace = activeRoot === undefined ? undefined : Object.freeze({
-    kind: snapshot.workspaces.activeWorkspaceId ? "project" as const : "no_project" as const,
+    kind: activeWorkspaceId ? "project" as const : "no_project" as const,
     cwd: activeRoot,
-    projectId: snapshot.workspaces.activeWorkspaceId,
+    projectId: activeWorkspaceId,
     projectName: activeWorkspace?.name,
     branch: git?.branch,
     dirtyFileCount: git?.dirty_count,

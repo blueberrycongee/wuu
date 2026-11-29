@@ -74,7 +74,7 @@ export function EnvironmentPanel({
   onCloseFilePreview?: () => void;
   /** Host-mounted plugin summaries. Each contribution owns its own error boundary. */
   pluginSections?: ReactNode;
-  thread?: ApplicationConversationThreadV1;
+  thread?: Pick<ApplicationConversationThreadV1, "cwd" | "worktree">;
 }): JSX.Element {
   const { t, formatNumber } = useI18n();
   const snapshot = useSyncExternalStore(

@@ -1,3 +1,4 @@
+import { sameSnapshotValue } from "./ImmutableSnapshot";
 import type {
   EnvironmentReviewTargetV1, EnvironmentChangesV1, EnvironmentFileDiffV1,
   ApplicationEnvironmentV1, EnvironmentCallOptionsV1, EnvironmentCommitResultV1,
@@ -61,7 +62,8 @@ export class ApplicationEnvironment implements ApplicationEnvironmentV1 {
     } };
     const key = JSON.stringify(value);
     if (!this.snapshot || key !== this.snapshotKey) {
-      this.snapshot = immutable(value);
+      const status = sameSnapshotValue(source.status, this.snapshot?.status) ? this.snapshot?.status : immutable(source.status);
+      this.snapshot = Object.freeze({ ...value, status, capabilities: Object.freeze(value.capabilities) });
       this.snapshotKey = key;
     }
     return this.snapshot;
@@ -289,7 +291,7 @@ export class ApplicationEnvironment implements ApplicationEnvironmentV1 {
     try {
       const status = await window.wuu.gitStatus(source.root);
       this.finish(source, request.options);
-      this.publish(status, false);
+      if (!sameSnapshotValue(status, this.host.getSource().status)) this.publish(status, false);
     } catch (error) {
       // A retired caller or old worktree must not report into its successor.
       try { this.finish(source, request.options); } catch { return; }

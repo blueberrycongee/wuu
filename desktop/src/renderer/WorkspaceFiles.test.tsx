@@ -553,27 +553,23 @@ describe("WorkspaceFileTree", () => {
   });
 
   it.each([false, true])("retries a failed file read in place after a previous successful read: %s", async (previouslyLoaded) => {
-    const preview = (refreshKey: string, active = true) => (
+    const preview = (running: boolean) => (
       <WorkspaceFilePreview
         activeContext={activeContext}
         selectedFilePath="/repo/src/components/Button.tsx"
-        refreshKey={refreshKey}
-        active={active}
+        running={running}
       />
     );
     if (previouslyLoaded) {
-      await render(preview("initial"));
+      await render(preview(true));
       await settleDirectoryLoads();
     }
     readWorkspaceFile.mockRejectedValueOnce(new Error("File temporarily unavailable"));
-    await render(preview("failed"));
+    await render(preview(false));
     await settleDirectoryLoads();
     expect(container.textContent).toContain("File temporarily unavailable");
 
     const readsBeforeRetry = readWorkspaceFile.mock.calls.length;
-    await render(preview("failed", false));
-    await render(preview("failed"));
-    expect(readWorkspaceFile).toHaveBeenCalledTimes(readsBeforeRetry);
 
     readWorkspaceFile.mockResolvedValueOnce(workspaceFile({
       path: "src/components/Button.tsx", text: "Recovered file content",
@@ -587,6 +583,46 @@ describe("WorkspaceFileTree", () => {
     expect(readWorkspaceFile).toHaveBeenLastCalledWith("src/components/Button.tsx", "/repo");
     expect(container.textContent).toContain("Recovered file content");
     expect(container.textContent).not.toContain("File temporarily unavailable");
+  });
+
+  it("observes only the active file and validates edits made while hidden", async () => {
+    let notify!: () => void;
+    const stop = vi.fn();
+    window.wuu.watchWorkspaceFile = vi.fn(async (_path, _root, listener) => {
+      notify = () => listener({ type: "changed" });
+      return stop;
+    });
+    previewContent = new ApplicationPreviewContent(window.wuu);
+    const preview = (active: boolean, running = false) =>
+      <WorkspaceFilePreview active={active} running={running} activeContext={activeContext} selectedFilePath="file.ts" />;
+    await render(preview(true, true));
+    const editor = container.querySelector(".workspace-monaco-editor");
+    await render(preview(true));
+    expect(readWorkspaceFile).toHaveBeenCalledTimes(1);
+    await act(async () => notify());
+    expect(container.querySelector(".workspace-monaco-editor")).toBe(editor);
+    await render(preview(false));
+    expect(stop).toHaveBeenCalledTimes(1);
+    readWorkspaceFile.mockResolvedValueOnce(workspaceFile({ path: "file.ts", text: "edited while hidden" }));
+    await render(preview(true));
+    expect(container.textContent).toContain("edited while hidden");
+  });
+
+  it("keeps the expanded tree on hide and reconciles removed descendants on return", async () => {
+    const view = (open: boolean) => <WorkspaceFileTree activeContext={activeContext} open={open} onOpenFile={() => {}} />;
+    await render(view(true));
+    await act(async () => rowButtonByTitle("src/").click());
+    const tree = treeShadowRoot();
+    await render(view(false));
+    expect(treeShadowRoot()).toBe(tree);
+    listWorkspaceDirectory.mockImplementation(async (path: string) => path === "src"
+      ? { ...directoryResults.src, entries: [{ kind: "file", path: "src/new.ts", name: "new.ts" }] }
+      : directoryResults[path]);
+    await render(view(true));
+    expect(treeShadowRoot()).toBe(tree);
+    expect(rowButtonByTitle("src/").getAttribute("aria-expanded")).toBe("true");
+    expect(rowButtonByTitle("src/new.ts")).toBeTruthy();
+    expect(tree.querySelector('[data-item-path="src/index.ts"]')).toBeNull();
   });
 
   it("exports the complete selected file and reports native save failures", async () => {
@@ -606,16 +642,14 @@ describe("WorkspaceFileTree", () => {
     expect(button?.disabled).toBe(false);
   });
 
-  it("refreshes an open file without clearing the current preview", async () => {
-    await render(
-      <WorkspaceFilePreview
-        activeContext={activeContext}
-        selectedFilePath="/repo/src/components/Button.tsx"
-        refreshKey="running"
-       
-      />,
-    );
+  it("refreshes after the same conversation finishes without clearing the open preview", async () => {
+    const preview = (threadId: string, running: boolean) => <WorkspaceFilePreview
+      activeContext={activeContext} selectedFilePath="/repo/src/components/Button.tsx" threadId={threadId} running={running} />;
+    await render(preview("first", true));
     await settleDirectoryLoads();
+    await render(preview("second", false));
+    await render(preview("second", true));
+    expect(readWorkspaceFile).toHaveBeenCalledTimes(1);
 
     let finishRefresh: ((result: WorkspaceFileReadResult) => void) | undefined;
     readWorkspaceFile.mockImplementationOnce(
@@ -623,14 +657,7 @@ describe("WorkspaceFileTree", () => {
         finishRefresh = resolve;
       }),
     );
-    await render(
-      <WorkspaceFilePreview
-        activeContext={activeContext}
-        selectedFilePath="/repo/src/components/Button.tsx"
-        refreshKey="completed"
-       
-      />,
-    );
+    await render(preview("second", false));
 
     expect(container.textContent).toContain("button code");
 
@@ -789,7 +816,7 @@ describe("WorkspaceFileTree", () => {
     await settleDirectoryLoads();
 
     const image = container.querySelector<HTMLImageElement>(".workspace-file-image-preview img");
-    expect(image?.getAttribute("src")).toBe("wuu-file://local/encoded-image");
+    expect(image?.src.split("?")[0]).toBe("wuu-file://local/encoded-image");
     expect(image?.getAttribute("alt")).toBe("assets/mascot/wuu-mascot-concept-01.png");
     expect(container.textContent).not.toContain("二进制文件");
     expect(container.querySelector(".workspace-monaco-editor")).toBeNull();

@@ -758,14 +758,12 @@ html[data-focus-modality="keyboard"] .workspace-tool-tab-close:focus-visible {
   min-height: 0;
 }
 
-.workspace-panel-content-swap,
-.workspace-file-resource.active {
+.workspace-panel-content-swap.enter {
   animation: content-swap-enter var(--content-swap-duration) var(--content-swap-easing) both;
 }
 
 @container style(--motion-reduced: 1) {
-  .workspace-panel-content-swap,
-  .workspace-file-resource.active {
+  .workspace-panel-content-swap.enter {
     animation: none;
   }
 }

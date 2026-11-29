@@ -1,3 +1,6 @@
+import { sameSnapshotValue } from "./plugins/ImmutableSnapshot";
+import { useOptionalPreviewContent } from "./PreviewContentContext";
+import { observePreviewReads } from "./observePreviewReads";
 import { Tooltip } from "./Tooltip";
 import {
   ArrowDown,
@@ -73,7 +76,7 @@ function clampWorkspaceReviewListWidth(width: number, panelWidth = Number.POSITI
   return clamp(width, WORKSPACE_REVIEW_LIST_MIN_WIDTH, maxForPanel);
 }
 
-type ReviewDiff = { path: string; result?: GitFileDiffResult; error?: string };
+type ReviewDiff = { path: string; version: number; result?: GitFileDiffResult; error?: string };
 
 /**
  * Review of the uncommitted changes. A wide panel keeps the change list
@@ -83,12 +86,15 @@ type ReviewDiff = { path: string; result?: GitFileDiffResult; error?: string };
  */
 export function WorkspaceReviewPanel({
   environment,
+  active = true,
   onOpenFile,
 }: {
   environment: ApplicationEnvironmentV1;
+  active?: boolean;
   onOpenFile?: (path: string) => void;
 }): JSX.Element {
   const { t } = useI18n();
+  const preview = useOptionalPreviewContent()?.service;
   const snapshot = useSyncExternalStore(listener => environment.subscribe(listener), () => environment.getSnapshot(), () => environment.getSnapshot());
   const { status: gitStatus, root: workspaceRoot, contextKey, capabilities } = snapshot;
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -135,6 +141,7 @@ export function WorkspaceReviewPanel({
   // Every new Git status, including the ones an agent's edits cause, reloads
   // the list in place: the open file and the scroll position stay.
   useEffect(() => {
+    if (!active) return;
     if (!capabilities.review || !workspaceRoot) {
       setListError(t("workspaceReview.apiUnavailable"));
       return undefined;
@@ -144,7 +151,7 @@ export function WorkspaceReviewPanel({
     void environment.listChanges({ contextKey, root: workspaceRoot }, { signal: controller.signal })
       .then((result) => {
         if (!cancelled) {
-          setChanges(result);
+          setChanges(current => sameSnapshotValue(current, result) ? current : result);
           setListError(undefined);
         }
       })
@@ -157,37 +164,28 @@ export function WorkspaceReviewPanel({
       cancelled = true;
       controller.abort();
     };
-  }, [environment, contextKey, workspaceRoot, capabilities.review, gitStatus]);
+  }, [active, environment, contextKey, workspaceRoot, capabilities.review, gitStatus]);
 
-  // The open file's diff reloads with the list. Until the reload lands the
-  // previous diff stays, so a refresh never flashes a loading state.
+  // Equal Git statistics can describe different bytes at the same path.
+  const watchPath = shownFile?.status === "deleted" ? undefined
+    : shownPath && workspaceRelativeGitPath(shownPath, changes?.root, workspaceRoot);
   useEffect(() => {
-    if (!shownPath) {
+    if (!active || !shownPath) {
       return undefined;
     }
-    setDiff((current) => (current?.path === shownPath ? current : { path: shownPath }));
+    setDiff((current) => (current?.path === shownPath ? current : { path: shownPath, version: 0 }));
     if (!capabilities.review || !workspaceRoot) {
-      setDiff({ path: shownPath, error: t("workspaceReview.apiUnavailable") });
+      setDiff({ path: shownPath, version: 0, error: t("workspaceReview.apiUnavailable") });
       return undefined;
     }
-    let cancelled = false;
-    const controller = new AbortController();
-    void environment.readDiff({ contextKey, root: workspaceRoot, path: shownPath }, { signal: controller.signal })
-      .then((result) => {
-        if (!cancelled) {
-          setDiff({ path: shownPath, result });
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          setDiff({ path: shownPath, error: desktopApiErrorMessage(error, t("workspaceReview.readDiffFailed")) });
-        }
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [environment, contextKey, shownPath, workspaceRoot, capabilities.review, changes]);
+    const target = { contextKey, root: workspaceRoot, path: shownPath };
+    return observePreviewReads(preview, watchPath ? { root: workspaceRoot, path: watchPath } : undefined,
+      signal => environment.readDiff(target, { signal }),
+      result => setDiff(current => current?.path === shownPath && sameSnapshotValue(current.result, result)
+        ? current : { path: shownPath, result, version: (current?.version ?? 0) + 1 }),
+      error => setDiff({ path: shownPath, version: 0, error: desktopApiErrorMessage(error, t("workspaceReview.readDiffFailed")) }),
+    ).stop;
+  }, [active, environment, contextKey, shownPath, workspaceRoot, capabilities.review, changes, preview, watchPath]);
 
   useLayoutEffect(() => {
     const selector = pendingFocusRef.current;
@@ -208,7 +206,8 @@ export function WorkspaceReviewPanel({
       return undefined;
     }
     const measure = (): void => {
-      setSplit(panelNode.getBoundingClientRect().width >= WORKSPACE_REVIEW_SPLIT_MIN_WIDTH);
+      const width = panelNode.getBoundingClientRect().width;
+      if (active) setSplit(width >= WORKSPACE_REVIEW_SPLIT_MIN_WIDTH);
     };
     measure();
     if (typeof ResizeObserver === "undefined") {
@@ -217,7 +216,7 @@ export function WorkspaceReviewPanel({
     const observer = new ResizeObserver(measure);
     observer.observe(panelNode);
     return () => observer.disconnect();
-  }, [panelNode]);
+  }, [panelNode, active]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -480,7 +479,7 @@ function WorkspaceDiffBody({ diff }: { diff?: ReviewDiff }): JSX.Element {
   return (
     <WorkspacePreviewBoundary resourceKey={fileDiff.path}>
       <Suspense fallback={<div className="workspace-diff-empty">{t("workspaceReview.readingDiff")}</div>}>
-        <WorkspaceDiff diff={fileDiff} />
+        <WorkspaceDiff diff={fileDiff} version={diff.version} />
       </Suspense>
     </WorkspacePreviewBoundary>
   );
