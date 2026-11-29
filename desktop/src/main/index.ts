@@ -975,7 +975,7 @@ const remoteHostManager = new RemoteHostManager({
 });
 
 const phoneAccess = new PhoneAccess(remoteHostManager,
-  app.isPackaged ? join(process.resourcesPath, "mobile-web") : resolve(__dirname, "../../build/mobile-web"),
+  app.isPackaged ? null : resolve(__dirname, "../../build/mobile-web"),
   () => broadcastToAll("wuu:remote-event", { kind: "host-log", message: "Phone access changed" }), remoteAppServerBridge);
 
 async function remoteControlSnapshot(workdir: string): Promise<RemoteControlSnapshot> {

@@ -7,7 +7,6 @@ on:
       - ".github/workflows/windows-desktop.yml"
       - "desktop/**"
       - "clients/core/**"
-      - "clients/mobile-web/**"
       - "plugins/**"
       - "packages/**"
       - "internal/**"
@@ -26,7 +25,6 @@ on:
       - ".github/workflows/windows-desktop.yml"
       - "desktop/**"
       - "clients/core/**"
-      - "clients/mobile-web/**"
       - "plugins/**"
       - "packages/**"
       - "internal/**"
@@ -65,7 +63,6 @@ jobs:
             desktop/package-lock.json
             plugins/package-lock.json
             clients/core/package-lock.json
-            clients/mobile-web/package-lock.json
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -77,7 +74,7 @@ jobs:
         shell: bash
         run: |
           pids=()
-          for workspace in desktop plugins clients/core clients/mobile-web; do
+          for workspace in desktop plugins clients/core; do
             npm ci --prefix "$workspace" &
             pids+=("$!")
           done
@@ -110,7 +107,7 @@ jobs:
           node --test scripts/fetch-ripgrep.test.cjs
           (npm run build:core:win && npm run build:renderer) &
           core_pid=$!
-          (npm run build:web && npm run build:ripgrep:win) &
+          npm run build:ripgrep:win &
           presentation_pid=$!
           core_result=0
           presentation_result=0

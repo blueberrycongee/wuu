@@ -26,7 +26,7 @@
     "build:ripgrep:win": "node scripts/fetch-ripgrep.cjs --platform=win32",
     "build:web": "node scripts/build-web.cjs",
     "build:renderer": "electron-vite build",
-    "build": "npm run build:web && npm run build:renderer",
+    "build": "npm run build:renderer",
     "pack:mac": "node scripts/build-package-prerequisites.cjs && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dir --publish=never --config.electronDist=node_modules/electron/dist",
     "dist:mac": "node scripts/build-package-prerequisites.cjs && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --publish=never --config.electronDist=node_modules/electron/dist",
     "pack:win": "npm run build:core:win && npm run build:ripgrep:win && npm run build && electron-builder --win dir --publish=never",
@@ -122,7 +122,7 @@
       "output": "release"
     },
     "files": [
-      "out/**/*",
+      "out/{main,preload,renderer}/**/*",
       "vendor/zeron/LICENSE",
       "package.json",
       "!**/*.{js,cjs,mjs,css}.map"
@@ -149,16 +149,16 @@
       {
         "from": "build/licenses",
         "to": "licenses"
-      },
-      {
-        "from": "build/mobile-web",
-        "to": "mobile-web"
       }
     ],
     "asarUnpack": [
-      "node_modules/node-pty/**/*"
+      "node_modules/node-pty/**/*",
+      "out/renderer/assets/vivoSansSCVF-*.ttf",
+      "out/renderer/assets/*.worker*.{js,mjs}",
+      "out/renderer/assets/KaTeX_*.woff2"
     ],
     "mac": {
+      "asarUnpack": ["out/renderer/assets/**/*"],
       "category": "public.app-category.developer-tools",
       "icon": "build/icon.icns",
       "target": [

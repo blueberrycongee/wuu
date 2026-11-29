@@ -47,6 +47,18 @@ describe("phone access lifecycle", () => {
     return { service: new PhoneAccess(host as unknown as RemoteHostManager, root, changed, appServer, settingsPath), host, child, settingsPath, appServer, changed };
   }
 
+  it("restores the packaged LAN relay for paired native devices without a web root", async () => {
+    const { host, settingsPath, changed, appServer } = await fixture();
+    const service = new PhoneAccess(host as unknown as RemoteHostManager, null, changed, appServer, settingsPath);
+    setPhoneAccessEnabled(true, settingsPath);
+    try {
+      await service.restore("/tmp");
+      expect(service.error()).toBeNull();
+      expect(mocks.spawn.mock.calls[0][1]).not.toContain("--web-root");
+      expect(host.startHost).toHaveBeenCalledWith("/tmp", expect.objectContaining({ pair: false, localRelay: "ws://192.168.1.8:8787/v1/connect" }));
+    } finally { await service.shutdown(); }
+  });
+
   it("recovers a failed startup and a crashed host without reopening pairing", async () => {
     vi.useFakeTimers();
     const { service, host, appServer, settingsPath } = await fixture();

@@ -60,7 +60,18 @@ export default defineConfig({
     cacheDir: resolve(__dirname, "node_modules/.vite/desktop-renderer"),
     optimizeDeps: { entries: ["index.html"], include: ["monaco-editor"] },
     define: desktopDefine,
-    plugins: [react(), bundledDependencyLicenses(__dirname)],
+    plugins: [
+      react(), bundledDependencyLicenses(__dirname),
+      {
+        name: "katex-chromium-fonts",
+        enforce: "pre",
+        transform(css, id) {
+          if (!id.endsWith("/katex/dist/katex.min.css")) return;
+          // Drop legacy sources before Vite resolves and emits font assets.
+          return css.replace(/,url\(fonts\/KaTeX_[^)]+\.(?:woff|ttf)\) format\("[^"]+"\)/g, "");
+        },
+      },
+    ],
     // Cordis uses plugin/callback names; shrink code without changing those identities.
     esbuild: { keepNames: true },
     resolve: {
@@ -80,6 +91,19 @@ export default defineConfig({
       // small-asset data URLs would be blocked by the production CSP.
       assetsInlineLimit: (filePath) => /\.(?:woff2?|ttf|otf)$/i.test(filePath) ? false : undefined,
       rollupOptions: {
+        // Packaged HTML and JS are replaced together. Stable module URLs keep a
+        // small entry edit from changing import strings throughout the chunk graph.
+        output: {
+          entryFileNames: "assets/[name]-entry.js",
+          minifyInternalExports: false,
+          // Keep editor and PDF libraries in lazy chunks independent of their React views.
+          manualChunks: {
+            // The desktop entry uses this Vite helper too; keep it out of the lazy editor.
+            "preload-helper": ["\0vite/preload-helper.js"],
+            monaco: ["monaco-editor"],
+            pdfjs: ["pdfjs-dist", "pdfjs-dist/web/pdf_viewer.mjs"],
+          },
+        },
         input: {
           index: resolve(__dirname, "index.html"),
           chromeOverlay: resolve(__dirname, "chrome-overlay.html"),

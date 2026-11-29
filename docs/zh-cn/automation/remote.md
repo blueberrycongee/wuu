@@ -3,6 +3,8 @@
 远程控制通过 Relay 将已配对客户端连接到 Wuu Host。Host 运行 Agent 并访问工作区，
 Relay 转发端到端加密的 app-server 连接。配对授予的是 Host 控制权，不只是只读查看权限。
 
+新版桌面安装包已移除供手机浏览器访问的局域网网页。已配对的原生客户端仍可通过本地 relay、外部 relay 或账号服务器连接。
+
 手机配对目前是开发预览：用 `npm --prefix desktop run dev:remote` 启动桌面，
 可在「设置 → 手机访问」中直接配对原生 iOS App，无需账号。发布验收完成前，
 正式构建暂不展示手机访问入口。App 目前需要从

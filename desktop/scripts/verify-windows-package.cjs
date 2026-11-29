@@ -31,7 +31,6 @@ requireFile(join(unpackedDir, "wuu.exe"), 1024 * 1024);
 requireFile(join(unpackedDir, "resources", "app.asar"), 1024);
 requireFile(join(unpackedDir, "resources", "bin", "wuu-core.exe"), 1024 * 1024);
 requireFile(join(unpackedDir, "resources", "tools", "rg.exe"), 1024 * 1024);
-requireFile(join(unpackedDir, "resources", "mobile-web", "index.html"), 1);
 
 const metadata = readdirSync(releaseDir).filter((name) =>
   name.endsWith(".yml") || name.endsWith(".blockmap"),
