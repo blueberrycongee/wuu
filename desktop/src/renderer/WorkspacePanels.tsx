@@ -353,6 +353,10 @@ function WorkspacePanelContent({
   const activeTab = activeTabID ? visibleTabs.find((tab) => tab.id === activeTabID) : undefined;
   const showingPicker = !activeTab || activeTab.kind === "new";
   const activeSideTab = activeTab?.kind === "side-chat" ? activeTab : undefined;
+  const sideRevealRequestId = useSyncExternalStore(application.subscribe, () => {
+    const request = activeSideTab && application.getSnapshot().navigationWorkspace.regionVisibilityRequest;
+    return request?.region === "auxiliary" ? request.id : undefined;
+  });
   const sideOwner = activeSideTab?.threadID ? threadSessionTabID(activeSideTab.threadID) : activeSideTab?.id;
   const hasSideDraft = useSyncExternalStore(application.subscribe, () => Boolean(sideOwner && application.getSnapshot().drafts.sideChats?.[sideOwner]));
   const needsSideLoad = Boolean(activeSideTab?.threadID && sideOwner && (!hasSideDraft || !sideThreadByID.has(activeSideTab.threadID)));
@@ -1135,7 +1139,7 @@ function WorkspacePanelContent({
                 inert={!open || conversationActive || !rendered}>
                 {sideLoadFailed === tab.id && needsSideLoad ? <button type="button" onClick={() => loadSideTab(tab)}>{t("settings.errorRetry")}</button>
                   : <SideChatPanel active={open && !conversationActive && rendered}
-                      revealRequestId={snapshot.navigationWorkspace.regionVisibilityRequest?.region === "auxiliary" ? snapshot.navigationWorkspace.regionVisibilityRequest.id : undefined}
+                      revealRequestId={sideRevealRequestId}
                       thread={tab.threadID ? sideThreadByID.get(tab.threadID) : undefined} loading={rendered && needsSideLoad} onOpenFile={onOpenFile}
                       composer={<slots.Slot name="wuu.default-preview/application.composer" context={{ ownerTabId, sideChat: true, visible: rendered && open && !conversationActive }} />} />}
               </div>];
