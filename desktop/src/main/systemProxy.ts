@@ -60,3 +60,17 @@ async function inheritSystemProxy(): Promise<void> {
     console.warn("[desktop] could not read macOS proxy settings");
   }
 }
+
+export async function applyElectronSessionProxy(
+  session: Pick<Electron.Session, "setProxy" | "closeAllConnections">,
+  preferences: Pick<DesktopPreferences, "proxy_mode" | "proxy_url">,
+) {
+  const url = normalizeProxyURL(preferences.proxy_url);
+  if (preferences.proxy_mode === "manual" && url) {
+    const proxy = new URL(url);
+    await session.setProxy({ mode: "fixed_servers", proxyRules: `${proxy.protocol}//${proxy.host}`, proxyBypassRules: "localhost,127.0.0.1,[::1]" });
+  } else {
+    await session.setProxy({ mode: preferences.proxy_mode === "none" ? "direct" : "system" });
+  }
+  await session.closeAllConnections();
+}

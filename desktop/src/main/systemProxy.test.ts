@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { normalizeProxyURL } from "../shared/protocol";
-import { applySystemProxy, overrideProxy } from "./systemProxy";
+import { applyElectronSessionProxy, applySystemProxy, overrideProxy } from "./systemProxy";
 
 const settings = `<dictionary> {
   ExceptionsList : <array> {
@@ -71,6 +71,13 @@ describe("explicit proxy preference", () => {
     expect(env).toEqual({ no_proxy: "internal.example" });
   });
 
+  it("preserves literal percent signs alongside encoded proxy credentials", () => {
+    const url = new URL(normalizeProxyURL("http://user%40host:p%ss%23+@localhost:3128")!);
+    expect(decodeURIComponent(url.username)).toBe("user@host");
+    expect(decodeURIComponent(url.password)).toBe("p%ss#+");
+    expect(normalizeProxyURL(url.href)).toBe(url.href.replace(/\/$/, ""));
+  });
+
   it("accepts only addresses Go can use as a proxy", () => {
     expect(normalizeProxyURL(" 127.0.0.1:7890 ")).toBe("http://127.0.0.1:7890");
     expect(normalizeProxyURL("socks5://127.0.0.1:1080")).toBe("socks5://127.0.0.1:1080");
@@ -78,4 +85,16 @@ describe("explicit proxy preference", () => {
       expect(normalizeProxyURL(input)).toBeUndefined();
     }
   });
+});
+
+it.each([
+  ["none", "127.0.0.1:8080", { mode: "direct" }],
+  ["system", "", { mode: "system" }],
+  ["manual", "", { mode: "system" }],
+  ["manual", "localhost:7890", { mode: "fixed_servers", proxyRules: "http://localhost:7890", proxyBypassRules: "localhost,127.0.0.1,[::1]" }],
+] as const)("updates Electron proxy routing for %s %s", async (proxy_mode, proxy_url, expected) => {
+  const applied: Electron.ProxyConfig[] = [];
+  const session = { async setProxy(config: Electron.ProxyConfig) { applied.push(config); }, async closeAllConnections() {} };
+  await applyElectronSessionProxy(session, { proxy_mode, proxy_url });
+  expect(applied).toEqual([expected]);
 });

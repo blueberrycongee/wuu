@@ -11,6 +11,12 @@ export function normalizeProxyURL(value: string): string | undefined {
   try {
     const url = new URL(trimmed.includes("://") ? trimmed : `http://${trimmed}`);
     if (!["http:", "https:", "socks5:"].includes(url.protocol) || !url.hostname) return undefined;
+    // URL preserves stray percent signs in userinfo. Escape them before passing
+    // credentials to Go or decoding them for an Electron proxy challenge.
+    if (url.username || url.password) {
+      url.username = url.username.replace(/%(?![0-9a-f]{2})/gi, "%25");
+      url.password = url.password.replace(/%(?![0-9a-f]{2})/gi, "%25");
+    }
     return url.toString().replace(/\/$/, "");
   } catch {
     return undefined;

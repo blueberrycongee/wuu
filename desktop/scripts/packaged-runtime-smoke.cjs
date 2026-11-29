@@ -189,6 +189,7 @@ async function main() {
   const copy = path.join(scratch, "wuu.app");
   execFileSync("ditto", [app, copy]);
   const executable = execFileSync("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleExecutable", path.join(copy, "Contents/Info.plist")], { encoding: "utf8" }).trim();
+  result.executableSHA256 = createHash("sha256").update(fs.readFileSync(path.join(copy, "Contents/MacOS", executable))).digest("hex");
   const reservation = createServer();
   await new Promise(resolve => reservation.listen(0, "127.0.0.1", resolve));
   const port = reservation.address().port;
@@ -359,6 +360,14 @@ async function main() {
     result.checks.mermaid = await evaluate(() => document.querySelector(".rich-mermaid-diagram")?.textContent);
     assert.match(result.checks.mermaid, /Packaged/);
     assert.match(result.checks.mermaid, /Rendered/);
+    result.checks.fonts = await evaluate(async () => {
+      const families = ["vivo Sans SC", "KaTeX_Main"];
+      for (const family of families) {
+        const faces = await document.fonts.load('16px "' + family + '"');
+        if (!faces.length || faces.some(face => face.status !== "loaded")) throw new Error("Packaged font unavailable: " + family);
+      }
+      return families;
+    });
     await screenshot("mermaid");
     result.passed = true;
     console.log(`PASS: isolated packaged core, PTY, Monaco/TS, PDF worker and Mermaid; evidence: ${output}`);

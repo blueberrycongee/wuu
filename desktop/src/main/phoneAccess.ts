@@ -58,7 +58,7 @@ export class PhoneAccess {
   private shuttingDown = false;
   private restoreTimer: ReturnType<typeof setTimeout> | undefined;
   private restoreGeneration = 0;
-  constructor(private readonly host: RemoteHostManager, private readonly webRoot: string, private readonly changed: () => void, private readonly appServer?: { start(workdir: string): Promise<unknown>; stop(): void }, private readonly settingsPath?: string) {}
+  constructor(private readonly host: RemoteHostManager, private readonly webRoot: string | null, private readonly changed: () => void, private readonly appServer?: { start(workdir: string): Promise<unknown>; stop(): void }, private readonly settingsPath?: string) {}
   url(): string | null { return this.base; }
   error(): string | null { return this.restoreError; }
   enabled(): boolean { return getPhoneAccessEnabled(this.settingsPath); }
@@ -123,10 +123,13 @@ export class PhoneAccess {
     const config = status.account_server ? { base: status.account_server, relay: status.account_server.replace(/^http/, 'ws') + '/v1/connect', external: true, args: [] } : phoneAccessConfig();
     if (status.account_server) pair = false;
     if (!this.relay && !config.external) {
-      await access(join(this.webRoot, "index.html"));
+      if (this.webRoot) {
+        await access(join(this.webRoot, "index.html"));
+        config.args.push("--web-root", this.webRoot);
+      }
       this.assertOpen();
       const command = resolveWuuCommand(process.env, workdir, process.env.WUU_SOURCE_ROOT, process.resourcesPath);
-      const relay = spawn(command.command, [...command.args, "relay", ...config.args, "--web-root", this.webRoot], { cwd: command.cwd, env: process.env });
+      const relay = spawn(command.command, [...command.args, "relay", ...config.args], { cwd: command.cwd, env: process.env });
       this.relay = relay;
       this.exited = new Promise(resolve => relay.once("close", () => resolve()));
       relay.once("close", () => {

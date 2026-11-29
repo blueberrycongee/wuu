@@ -975,7 +975,7 @@ const remoteHostManager = new RemoteHostManager({
 });
 
 const phoneAccess = new PhoneAccess(remoteHostManager,
-  app.isPackaged ? join(process.resourcesPath, "mobile-web") : resolve(__dirname, "../../build/mobile-web"),
+  app.isPackaged ? null : resolve(__dirname, "../../build/mobile-web"),
   () => broadcastToAll("wuu:remote-event", { kind: "host-log", message: "Phone access changed" }), remoteAppServerBridge);
 
 async function remoteControlSnapshot(workdir: string): Promise<RemoteControlSnapshot> {
@@ -2136,16 +2136,19 @@ app.whenReady().then(async () => {
     return desktopUpdates?.check();
   });
   ipcMain.handle("wuu:desktop-preferences-get", () => currentDesktopPreferences());
-  ipcMain.handle("wuu:desktop-preferences-update", (_event, patch: unknown) => {
+  ipcMain.handle("wuu:desktop-preferences-update", async (_event, patch: unknown) => {
     if (typeof patch !== "object" || patch === null || Array.isArray(patch)) throw new Error("Invalid desktop preferences");
     const { open_at_login: openAtLogin, ...stored } = patch as Partial<DesktopPreferences>;
     if (openAtLogin !== undefined) {
       if (!loginItemsSupported() || typeof openAtLogin !== "boolean") throw new Error("Open at login is unavailable");
       app.setLoginItemSettings({ openAtLogin });
     }
+    const previous = getDesktopPreferences();
     updateDesktopPreferences(stored);
     const next = currentDesktopPreferences();
     broadcastToAll("wuu:desktop-preferences-changed", next);
+    if (previous.proxy_mode !== next.proxy_mode || previous.proxy_url !== next.proxy_url) await desktopUpdates?.updateProxy();
+    if (!previous.auto_check_updates && next.auto_check_updates) desktopUpdates?.backgroundCheck();
     return next;
   });
   ipcMain.handle("wuu:desktop-folder-open", async (_event, folder: unknown) => {
@@ -3514,7 +3517,7 @@ app.whenReady().then(async () => {
   appContextCapture.start();
   syncNativeThemeSource();
   createWindow();
-  desktopUpdates = installDesktopUpdates(() => prepareToQuit({ reason: "update" }), state => broadcastToAll("wuu:desktop-update-changed", state), () => getDesktopPreferences().auto_check_updates, desktopRecovery.menuItem());
+  desktopUpdates = installDesktopUpdates(() => prepareToQuit({ reason: "update" }), state => broadcastToAll("wuu:desktop-update-changed", state), getDesktopPreferences, join(wuuHomePath(), "log"), desktopRecovery.menuItem());
   void phoneAccess.run(() => phoneAccess.restore(projectManager.ensureRuntimeContext().cwd));
 
   app.on("activate", () => {

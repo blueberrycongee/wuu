@@ -50,7 +50,7 @@ function main() {
   const version = readFileSync(join(repoRoot, "VERSION"), "utf8").trim() || "2026.1.1";
   const commit =
     run("git", ["rev-parse", "--short", "HEAD"], { cwd: repoRoot, optional: true }) || "none";
-  const date = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  const date = run("git", ["show", "-s", "--format=%cI", "HEAD"], { cwd: repoRoot, optional: true }) || new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
   const target = resolveBuildTarget(process.argv.slice(2));
   const outDir = join(desktopRoot, "build", "bin");
   const outPath = join(outDir, target.binaryName);
@@ -77,7 +77,7 @@ function main() {
   ].join(" ");
 
   if (!pluginsOnly) {
-    run("go", ["build", "-ldflags", ldflags, "-o", outPath, "./cmd/wuu"], {
+    run("go", ["build", "-trimpath", "-ldflags", ldflags, "-o", outPath, "./cmd/wuu"], {
       cwd: repoRoot,
       env: {
         ...process.env,

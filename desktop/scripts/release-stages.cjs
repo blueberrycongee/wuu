@@ -8,7 +8,7 @@ const { notarizeArchive, stapleArtifact, validateArtifact } = require('./notariz
 async function main() {
   releaseCredentials();
   if (process.env.WUU_RELEASE !== '1') throw new Error('Release stages require WUU_RELEASE=1');
-  const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' });
+  const run = (command, args, env = process.env) => execFileSync(command, args, { stdio: 'inherit', env });
   const script = name => join(__dirname, name);
   const root = resolve('release');
   const app = join(root, 'mac-arm64', 'wuu.app');
@@ -16,7 +16,9 @@ async function main() {
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   if (process.env.WUU_RELEASE_SOURCE_COMMIT && process.env.WUU_RELEASE_SOURCE_COMMIT !== commit) throw new Error('Source commit mismatch');
   const identity = stage => ({ commit, version, stage });
-  const builder = args => run('node_modules/.bin/electron-builder', ['--config', script('release-builder.cjs'), '--mac', ...args, '--arm64', '--publish=never', '--config.electronDist=node_modules/electron/dist']);
+  const builder = (args, env = process.env) => run('node_modules/.bin/electron-builder',
+    ['--config', script('release-builder.cjs'), '--mac', ...args, '--arm64', '--publish=never', '--config.electronDist=node_modules/electron/dist'],
+    env);
   mkdirSync(root, { recursive: true });
   switch (process.argv[2]) {
     case 'submit-app':
@@ -47,9 +49,15 @@ async function main() {
       run(process.execPath, [script('verify-mac-release.cjs'), app]);
       await notarizeArchive(join(root, 'signed-app.zip'), join(root, 'notarization/app.json'));
       await stapleArtifact(app);
+      // Info-ZIP embeds fresh filesystem times in every local header. That forces
+      // blockmap downloads even for byte-identical resources. Leave the enclosing
+      // app, ASAR and stable-name renderer entrypoints with their real mtimes.
+      const zipEnv = { ...process.env, TZ: 'UTC', ZIPOPT: '-X' };
+      run('/usr/bin/find', [app, '-mindepth', '1', '!', '-name', 'app.asar', '!', '-name', '*-entry.js',
+        '-exec', '/usr/bin/touch', '-h', '-t', '200001010000', '{}', '+'], zipEnv);
       await validateArtifact(app);
       run('spctl', ['--assess', '--type', 'execute', '--verbose=4', app]);
-      builder(['dmg', 'zip', '--prepackaged', app]);
+      builder(['dmg', 'zip', '--prepackaged', app], zipEnv);
       const dmg = join(root, 'wuu-mac-arm64.dmg');
       run('codesign', ['--force', '--sign', releaseSigningIdentity(), ...(process.env.WUU_RELEASE_KEYCHAIN ? ['--keychain', process.env.WUU_RELEASE_KEYCHAIN] : []), '--timestamp', dmg]);
       copyFileSync(dmg, join(root, 'signed-dmg.dmg'));

@@ -35,7 +35,6 @@ function verifyApp(path) {
   assert.ok(!core.includes("dirty"), "Bundled core must be clean");
   assert.match(run(join(resources, "tools/rg"), ["--version"]), /^ripgrep 15\.2\.0/);
   for (const file of ["COPYING", "LICENSE-MIT", "UNLICENSE"]) accessSync(join(resources, "licenses/ripgrep", file));
-  assert.ok(existsSync(join(resources, "mobile-web/index.html")), "Missing bundled Web assets");
   assert.ok(!readdirSync(join(resources, "bin")).some(name => /\.exe$|cua-mac|^wuu$/.test(name)), "Wrong-platform helper in Linux package");
   assert.ok(!existsSync(join(resources, "app-update.yml")), "Experimental packages must not enable a public update feed");
   accessSync(join(resources, "licenses/xgb/LICENSE"));

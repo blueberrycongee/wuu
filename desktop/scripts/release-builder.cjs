@@ -14,7 +14,7 @@ module.exports = {
     await require("./after-pack-linux.cjs")(context);
     require("node:fs").writeFileSync(
       require("node:path").join(context.packager.getResourcesDir(context.appOutDir), "app-update.yml"),
-      require("js-yaml").dump(publish),
+      require("js-yaml").dump({ ...publish, updaterCacheDirName: "wuu-updater" }),
     );
   },
   forceCodeSigning: true,

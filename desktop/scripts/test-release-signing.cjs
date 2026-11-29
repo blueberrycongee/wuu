@@ -175,7 +175,7 @@ test("signed app checkpoint verifies runtime payloads and includes the update fe
       Promise.resolve(config.afterPack({ appOutDir: resources, electronPlatformName: "darwin", packager: { getResourcesDir: p => p } }))
         .then(() => {
           const feed = require("js-yaml").load(fs.readFileSync(path.join(resources, "app-update.yml"), "utf8"));
-          require("node:assert/strict").deepEqual(feed, config.publish);
+          require("node:assert/strict").deepEqual(feed, { ...config.publish, updaterCacheDirName: "wuu-updater" });
         }).catch(error => { console.error(error); process.exitCode = 1; });
     `], { cwd: dirname(__dirname), env: { ...process.env, WUU_RELEASE: "1",
       WUU_RELEASE_SIGN_ID: "A".repeat(40), WUU_RELEASE_TEAM_ID: "A".repeat(10),

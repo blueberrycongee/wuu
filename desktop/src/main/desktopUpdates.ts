@@ -10,6 +10,7 @@ export function createUpdateController(options: {
   prompt(options: MessageBoxOptions): Promise<MessageBoxReturnValue>;
   install(): Promise<void>;
   changed(state: UpdateState): void;
+  reportError(error: unknown): void;
 }) {
   let state: UpdateState = { kind: "idle" };
   let busy = false;
@@ -27,10 +28,21 @@ export function createUpdateController(options: {
     await options.install();
   }
   async function download(version: string) {
-    set({ kind: "downloading", version, percent: 0 });
+    set({ kind: "checking" });
     try {
+      // Refresh cached metadata after consent, including time spent in a dialog.
+      const result = await options.updater.checkForUpdates();
+      if (stopped) return;
+      if (!result?.isUpdateAvailable) {
+        set({ kind: "idle" });
+        return;
+      }
+      version = result.updateInfo.version;
+      set({ kind: "downloading", version, percent: 0 });
       await options.updater.downloadUpdate();
-      if (!stopped) set({ kind: "ready", version });
+      if (stopped) return;
+      set({ kind: "ready", version });
+      return version;
     } catch (error) {
       if (!stopped) set({ kind: "error", version });
       throw error;
@@ -41,14 +53,16 @@ export function createUpdateController(options: {
     stop() { stopped = true; },
     progress(percent: number) {
       if (!stopped && state.kind === "downloading" && Number.isFinite(percent)) {
-        set({ ...state, percent: Math.max(0, Math.min(100, Math.round(percent))) });
+        // A fresh full download reports zero after rejecting a delta.
+        const next = percent === 0 ? 0 : Math.max(state.percent, Math.min(100, Math.round(percent)));
+        set({ ...state, percent: next });
       }
     },
     async download() {
       if (busy || stopped || (state.kind !== "available" && state.kind !== "error")) return;
       busy = true;
       try { await download(state.version); }
-      catch (error) { console.error("Desktop update download failed", { error }); }
+      catch (error) { options.reportError(error); }
       finally { busy = false; }
     },
     async restart() {
@@ -57,14 +71,14 @@ export function createUpdateController(options: {
       busy = true;
       try { await offerRestart(version); }
       catch (error) {
-        console.error("Desktop update restart failed", { error });
+        options.reportError(error);
         set({ kind: "ready", version });
         await options.prompt({ type: "error", title: "Wuu", message: t("updateFailed"), detail: t("updateRetryDetail") });
       } finally { busy = false; }
     },
     async check(manual: boolean) {
       if (busy || stopped || state.kind === "installing") return;
-      if (!manual && state.kind !== "idle") return;
+      if (!manual && state.kind !== "idle" && state.kind !== "available" && state.kind !== "error") return;
       busy = true;
       const previous = state;
       let showFailure = manual;
@@ -89,10 +103,10 @@ export function createUpdateController(options: {
         if (stopped) return;
         if (response !== 0) { set({ kind: "available", version }); return; }
         showFailure = true;
-        await download(version);
-        if (!stopped) await offerRestart(version);
+        const downloadedVersion = await download(version);
+        if (!stopped && downloadedVersion) await offerRestart(downloadedVersion);
       } catch (error) {
-        console.error("Desktop update failed", { error });
+        options.reportError(error);
         if (state.kind !== "error") {
           set(previous.kind === "available" || previous.kind === "ready" || previous.kind === "error" ? previous : { kind: "idle" });
         }
