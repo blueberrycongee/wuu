@@ -48,6 +48,16 @@ export class ApplicationPreview {
     return this.snapshot;
   }
 
+  sideChatForSelection(parentThreadID: string): WorkspaceSideChatViewTab | undefined {
+    const { tabs, activeTabID, activationHistory } = this.state;
+    const active = tabs.find(tab => tab.id === activeTabID);
+    if (active?.kind === "new") return undefined;
+    if (active?.kind === "side-chat" && active.parentThreadID === parentThreadID) return active;
+    const candidates = tabs.filter((tab): tab is WorkspaceSideChatViewTab => tab.kind === "side-chat" && tab.parentThreadID === parentThreadID);
+    const lastId = activationHistory.findLast(id => candidates.some(tab => tab.id === id));
+    return candidates.find(tab => tab.id === lastId);
+  }
+
   openSideChat(tab: WorkspaceSideChatViewTab, activate = true): void {
     this.update(openViewTab(this.state, tab, { activate, replaceActiveNewTab: activate }));
   }

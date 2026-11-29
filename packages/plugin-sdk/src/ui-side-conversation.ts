@@ -14,6 +14,7 @@ export interface ApplicationSideConversationViewV1 {
   readonly contextChatPending: readonly { readonly sourceId: string; readonly sessionId?: string }[];
 }
 export interface ApplicationSideConversationActionMapV1 {
+  /** A selection alone appends to the parent's current side draft. A new page starts a fresh draft. */
   "side.open": { input: { readonly parentThreadId: string; readonly threadId?: string; readonly prompt?: string; readonly selection?: SideConversationSelectionV1 }; result: { readonly tabId: string } };
   "side.list": { input: { readonly parentThreadId: string }; result: { readonly threads: readonly ApplicationConversationThreadV1[] } };
   "side.promote": { input: { readonly threadId: string }; result: void };

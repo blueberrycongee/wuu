@@ -8,10 +8,11 @@ import { latestAgentMessageItemID, TurnView } from "./TurnView";
 import { useI18n } from "./i18n";
 import { ChevronDown, ChevronRight } from "./WuuIcons";
 
-export function SideChatPanel({ active, thread, loading, composer, onOpenFile }: {
+export function SideChatPanel({ active, thread, loading, revealRequestId, composer, onOpenFile }: {
   active: boolean;
   thread?: Thread;
   loading: boolean;
+  revealRequestId?: number;
   composer: ReactNode;
   onOpenFile(path: string): void;
 }): JSX.Element {
@@ -59,11 +60,16 @@ export function SideChatPanel({ active, thread, loading, composer, onOpenFile }:
   }, [expanded, inheritedThrough, thread?.turns]);
   const latestMessageID = useMemo(() => latestAgentMessageItemID(turns), [turns]);
 
+  const focusedOnOpen = useRef(false);
   useEffect(() => {
-    if (!active || loading || isTouchWebShell()) return;
-    const frame = window.requestAnimationFrame(() => footerRef.current?.querySelector<HTMLElement>('[data-wuu-component="composer-input"]')?.focus({ preventScroll: true }));
+    if (!active || loading) { focusedOnOpen.current = false; return; }
+    if (isTouchWebShell() || (focusedOnOpen.current && revealRequestId === undefined)) return;
+    const frame = window.requestAnimationFrame(() => {
+      footerRef.current?.querySelector<HTMLElement>('[data-wuu-component="composer-input"]')?.focus({ preventScroll: true });
+      focusedOnOpen.current = true;
+    });
     return () => window.cancelAnimationFrame(frame);
-  }, [active, loading]);
+  }, [active, loading, revealRequestId]);
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const footer = footerRef.current;

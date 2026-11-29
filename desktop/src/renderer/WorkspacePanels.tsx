@@ -1135,6 +1135,7 @@ function WorkspacePanelContent({
                 inert={!open || conversationActive || !rendered}>
                 {sideLoadFailed === tab.id && needsSideLoad ? <button type="button" onClick={() => loadSideTab(tab)}>{t("settings.errorRetry")}</button>
                   : <SideChatPanel active={open && !conversationActive && rendered}
+                      revealRequestId={snapshot.navigationWorkspace.regionVisibilityRequest?.region === "auxiliary" ? snapshot.navigationWorkspace.regionVisibilityRequest.id : undefined}
                       thread={tab.threadID ? sideThreadByID.get(tab.threadID) : undefined} loading={rendered && needsSideLoad} onOpenFile={onOpenFile}
                       composer={<slots.Slot name="wuu.default-preview/application.composer" context={{ ownerTabId, sideChat: true, visible: rendered && open && !conversationActive }} />} />}
               </div>];

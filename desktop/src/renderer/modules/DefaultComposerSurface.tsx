@@ -120,29 +120,30 @@ function OwnedComposer({ application, slots, variant = "dock", pane, ownerTabId,
   const runtimeRef = useRef<HTMLDivElement>(null), workspaceRef = useRef<HTMLDivElement>(null), accessRef = useRef<HTMLDivElement>(null);
   const run = useCallback((result: Promise<unknown>) => { void result.catch(reportPresentedNavigationError); }, []);
   useEffect(() => {
-    if (sideChat) return;
+    if (!visible) return;
     let active = true;
+    function draftForSource(threadId: string) {
+      const snapshot = application.getSnapshot();
+      const workspace = snapshot.conversationWorkspace;
+      const ownerThread = sideChat ? snapshot.tabs.items.find(tab => tab.id === ownerTabId)?.threadId
+        : pane === "primary" ? workspace.primaryThreadId : workspace.secondaryThreadId;
+      const draft = sideChat ? snapshot.drafts.sideChats?.[ownerTabId] : snapshot.drafts[pane];
+      if (!snapshot.tabs.pending && ownerThread === threadId && draft?.ownerTabId === ownerTabId
+        && !workspace.threads.find(thread => thread.id === threadId)?.read_only) return draft;
+    }
     const addSelection = (event: Event) => {
       const selection = (event as CustomEvent<ResponseSelection>).detail;
-      const snapshot = application.getSnapshot();
-      const threadId = pane === "primary" ? snapshot.conversationWorkspace.primaryThreadId : snapshot.conversationWorkspace.secondaryThreadId;
-      const draft = snapshot.drafts[pane];
-      const source = snapshot.conversationWorkspace.threads.find(thread => thread.id === selection.source.thread_id);
-      const selectionTarget = source?.placement === "side" ? source.parent_id : selection.source.thread_id;
-      if (snapshot.tabs.pending || !threadId || threadId !== selectionTarget
-        || draft.ownerTabId !== ownerTabId
-        || snapshot.conversationWorkspace.threads.find(thread => thread.id === threadId)?.read_only) return;
-      void controls.setSelections([...draft.selections, selection]).then(() => {
-        const current = application.getSnapshot();
-        const currentThread = pane === "primary" ? current.conversationWorkspace.primaryThreadId : current.conversationWorkspace.secondaryThreadId;
-        if (active && !current.tabs.pending && current.drafts[pane].ownerTabId === ownerTabId && currentThread === threadId) {
+      const threadId = selection.source.thread_id;
+      if (!draftForSource(threadId)) return;
+      void application.invoke("composer.add-response-selection", { ownerTabId, selection }).then(() => {
+        if (active && draftForSource(threadId)) {
           contentRef.current?.querySelector<HTMLElement>('[data-wuu-component="composer-input"]')?.focus({ preventScroll: true });
         }
       }).catch(reportPresentedNavigationError);
     };
     window.addEventListener("wuu:add-response-selection", addSelection);
     return () => { active = false; window.removeEventListener("wuu:add-response-selection", addSelection); };
-  }, [application, controls, ownerTabId, pane, sideChat]);
+  }, [application, ownerTabId, pane, sideChat, visible]);
   const pendingText = useRef<{ owner: string; text: string } | undefined>(undefined);
   const [deferredSubmission, setDeferredSubmission] = useState<{
     application: ApplicationServiceV1; owner: string; mode: "queue" | "steer";

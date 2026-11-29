@@ -74,6 +74,8 @@ export interface ApplicationPendingComposerThreadV1 {
 }
 
 export interface ApplicationComposerActionMapV1 {
+  /** Append one response quote to its visible conversation draft or an attached side draft of that conversation. */
+  "composer.add-response-selection": { input: { readonly ownerTabId: string; readonly selection: ApplicationResponseSelectionV1 }; result: void };
   "composer.update-side-draft": { input: { readonly ownerTabId: string; readonly draft: ApplicationComposerDraftV1 }; result: void };
   "composer.remove-pending": { input: { readonly ownerTabId: string; readonly messageId: string; readonly kind: "queue" | "guide" }; result: boolean };
   "composer.edit-pending": { input: { readonly ownerTabId: string; readonly messageId: string; readonly kind: "queue" | "guide" }; result: void };

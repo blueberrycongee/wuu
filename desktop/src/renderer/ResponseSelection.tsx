@@ -123,7 +123,7 @@ function showResponseSource(article: HTMLElement, selection: ResponseSelection, 
   if (turn) turn.style.contentVisibility = "visible";
   const beginning = range.cloneRange();
   beginning.collapse(true);
-  const viewport = article.closest<HTMLElement>(".conversation-split-body, .scroll-region");
+  const viewport = article.closest<HTMLElement>(".conversation-split-body, .scroll-region, .side-thread-panel__body");
   for (let node = range.startContainer.parentElement; node; node = node.parentElement) {
     const style = getComputedStyle(node);
     const bounds = node.getBoundingClientRect();
