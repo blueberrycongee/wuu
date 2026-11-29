@@ -24,7 +24,7 @@ registerCustomCSSVariableTheme("wuu-review", {
   "token-deleted": "var(--danger)",
 });
 
-export function WorkspaceDiff({ diff }: { diff: EnvironmentFileDiffV1 }): JSX.Element {
+export function WorkspaceDiff({ diff, version }: { diff: EnvironmentFileDiffV1; version: number }): JSX.Element {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
   const [theme, setTheme] = useState(currentAppliedTheme);
@@ -38,9 +38,10 @@ export function WorkspaceDiff({ diff }: { diff: EnvironmentFileDiffV1 }): JSX.El
         status === "deleted" ? null : { name: path, contents: modified_text },
       )]
       : parsePatchFiles(patch).flatMap((parsed) => parsed.files);
+    // CodeView retains rows by ID and applies new content when their version changes.
     return files.filter((fileDiff) => fileDiff.hunks.length > 0)
-      .map((fileDiff, index) => ({ id: `${path}:${index}`, type: "diff", fileDiff }));
-  }, [diff]);
+      .map((fileDiff, index) => ({ id: `${path}:${index}`, type: "diff", fileDiff, version }));
+  }, [diff, version]);
 
   useEffect(() => observeAppliedTheme(setTheme), []);
   useEffect(() => observeAppearance(() => setTypography(codeEditorTypography())), []);

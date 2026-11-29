@@ -4,6 +4,8 @@ import {
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  memo,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -123,16 +125,17 @@ export interface WorkspacePanelLayout {
 }
 const PreviewIconLoader = createContext<ApplicationServiceV1["catalog"]["loadIcon"] | undefined>(undefined);
 
-export function WorkspaceRightPanel(props: WorkspacePanelLayout & {
+export const WorkspaceRightPanel = memo(function WorkspaceRightPanel(props: WorkspacePanelLayout & {
   application: ApplicationServiceV1;
   slots: UICompositionV1;
 }): JSX.Element {
   const { application, slots } = props;
-  const source = useSyncExternalStore(application.subscribe, application.getSnapshot).previewWorkspace;
+  const ownerTabId = useSyncExternalStore(application.subscribe, () => application.getSnapshot().previewWorkspace.ownerTabId);
+  const source = useMemo(() => ({ ownerTabId }), [ownerTabId]);
   const openURL = useCallback((url: string, modifiers?: WorkspaceBrowserOpenModifiers) => {
     void application.invoke("preview.open-url", { url, modifiers }).catch(showErrorToast);
   }, [application]);
-  return <ConversationControlsProvider application={application} slots={slots} slotOwner="wuu.default-preview"><ArtifactsProvider application={application}><ImagePreviewProvider><FileSelectionProvider application={application} source={{ ownerTabId: source.ownerTabId }}>
+  return <ConversationControlsProvider application={application} slots={slots} slotOwner="wuu.default-preview"><ArtifactsProvider application={application}><ImagePreviewProvider><FileSelectionProvider application={application} source={source}>
     <WorkspaceBrowserOpenContext.Provider value={openURL}>
       <PreviewContentProvider service={application.previewContent} slots={slots}>
         <BrowserControlsProvider service={application.browser}>
@@ -145,7 +148,7 @@ export function WorkspaceRightPanel(props: WorkspacePanelLayout & {
       </PreviewContentProvider>
     </WorkspaceBrowserOpenContext.Provider>
   </FileSelectionProvider></ImagePreviewProvider></ArtifactsProvider></ConversationControlsProvider>;
-}
+});
 
 type WorkspaceTerminalPanelComponent = typeof import("./WorkspaceTerminalPanel").WorkspaceTerminalPanel;
 
@@ -266,24 +269,49 @@ function WorkspacePanelContent({
     window.localStorage.setItem(WORKSPACE_TOOL_RAIL_COLLAPSED_KEY, String(collapsed));
   };
   const panelRef = useRef<HTMLElement>(null);
-  const snapshot = useSyncExternalStore(application.subscribe, application.getSnapshot);
-  const preview = snapshot.previewWorkspace;
+  const preview = useSyncExternalStore(application.subscribe, () => application.getSnapshot().previewWorkspace);
+  const sessionTabId = useSyncExternalStore(application.subscribe, () => application.getSnapshot().tabs.activeTabId);
   const conversationActive = Boolean(conversationTabVisible && preview.conversationOpen !== false && preview.conversationSelected);
-  const sideCatalogParent = open && !conversationActive && !preview.tabs.some(tab => tab.id === preview.activeTabId && tab.kind !== "new")
-    ? snapshot.sideConversation.parentThreadId : undefined;
+  const showSideCatalog = open && !conversationActive && !preview.tabs.some(tab => tab.id === preview.activeTabId && tab.kind !== "new");
+  const sideCatalogParent = useSyncExternalStore(application.subscribe, () =>
+    showSideCatalog ? application.getSnapshot().sideConversation.parentThreadId : undefined);
+  const sideCatalogRevision = useSyncExternalStore(application.subscribe, () =>
+    sideCatalogParent ? application.getSnapshot().sideConversation.catalogRevision : undefined);
   const hasBoundSideTabs = preview.tabs.some(tab => tab.kind === "side-chat" && tab.threadID);
-  const sideThreads = hasBoundSideTabs || sideCatalogParent ? snapshot.conversationWorkspace.threads : undefined;
-  const sideThreadByID = useMemo(() => new Map(sideThreads?.filter(thread => thread.placement === "side").map(thread => [thread.id, thread as Thread])), [sideThreads]);
+  const showSideThreads = hasBoundSideTabs || Boolean(sideCatalogParent);
+  const sideThreadByID = useSyncExternalStore(application.subscribe, useMemo(() => {
+    let byID = new Map<string, Thread>();
+    let previous: ReturnType<typeof application.getSnapshot>["conversationWorkspace"]["threads"] | undefined;
+    return () => {
+      const threads = showSideThreads ? application.getSnapshot().conversationWorkspace.threads : undefined;
+      if (previous === threads) return byID;
+      previous = threads;
+      const sideThreads = threads?.filter(thread => thread.placement === "side") ?? [];
+      if (sideThreads.length !== byID.size || sideThreads.some(thread => byID.get(thread.id) !== thread)) {
+        byID = new Map(sideThreads.map(thread => [thread.id, thread as Thread]));
+      }
+      return byID;
+    };
+  }, [application, showSideThreads]));
   // Detach public immutable display data before using the existing mutable leaf renderers.
-  const previewTabs = useMemo(() => structuredClone(preview.tabs) as WorkspaceViewTab[], [preview.tabs]);
+  const detached = useMemo(() => new WeakMap<object, WorkspaceViewTab>(), []);
+  const previewTabs = useMemo(() => preview.tabs.map(tab => {
+    let copy = detached.get(tab);
+    if (!copy) {
+      copy = structuredClone(tab) as WorkspaceViewTab;
+      detached.set(tab, copy);
+    }
+    return copy;
+  }), [detached, preview.tabs]);
   const tabs = useMemo(() => hasBoundSideTabs ? previewTabs.map(tab => {
     if (tab.kind !== "side-chat" || !tab.threadID) return tab;
     const thread = sideThreadByID.get(tab.threadID);
     return { ...tab, title: thread?.title || thread?.preview || undefined };
   }) : previewTabs, [previewTabs, hasBoundSideTabs, sideThreadByID]);
-  const publicThread = snapshot.conversationWorkspace.threads.find(thread => thread.id === preview.threadId);
-  const terminalThread = publicThread as Thread | undefined;
-  const { activeContext, workspaceContext, fileRefreshKey, browserActivity, browserDockTarget } = preview;
+  const terminalBusy = useSyncExternalStore(application.subscribe, () =>
+    application.getSnapshot().conversationWorkspace.threads.find(thread => thread.id === preview.threadId)?.status === "in_progress");
+  const running = useSyncExternalStore(application.subscribe, () => application.getSnapshot().composer.running === true);
+  const { activeContext, workspaceContext, browserActivity, browserDockTarget } = preview;
   const activeTabID = preview.activeTabId;
   const activeFileTabID = preview.activeFileTabId;
   const selectedFileTab = tabs.find(tab => tab.id === activeFileTabID);
@@ -305,27 +333,29 @@ function WorkspacePanelContent({
   const onOpenFile = useCallback((path: string, context = workspaceContext) => {
     if (context) void application.invoke("preview.open-file", { context, path }).catch(showErrorToast);
   }, [application, workspaceContext]);
-  const conversationTab = conversationTabVisible && preview.conversationOpen !== false ? {
-    id: snapshot.tabs.activeTabId, title: preview.conversationTitle, active: preview.conversationSelected,
+  const conversationTab = useMemo(() => conversationTabVisible && preview.conversationOpen !== false ? {
+    id: sessionTabId, title: preview.conversationTitle, active: preview.conversationSelected,
     closable: preview.conversationOpen === true,
     onSelect: () => { void application.invoke("preview.show-conversation", {}).catch(showErrorToast); },
-  } : undefined;
-  const focusedComposer = documentComposer ? <WorkspaceDocumentTurnDock
-    turns={terminalThread?.turns ?? []} cwd={workspaceContext?.cwd} onOpenFile={onOpenFile}
-    onOpenConversation={() => {
+  } : undefined, [application, conversationTabVisible, sessionTabId, preview.conversationOpen,
+    preview.conversationTitle, preview.conversationSelected]);
+  const documentContext = useMemo(() => ({ variant: "document", pane }), [pane]);
+  const focusedComposer = documentComposer ? <DocumentTurnDock application={application} threadId={preview.threadId}
+    cwd={workspaceContext?.cwd} onOpenFile={onOpenFile} onOpenConversation={() => {
       void application.invoke("navigation.reveal-region", { region: "primary" })
-        .then(() => application.invoke("navigation.focus-composer", { tabId: snapshot.tabs.activeTabId }))
+        .then(() => application.invoke("navigation.focus-composer", { tabId: sessionTabId }))
         .catch(showErrorToast);
     }}>
-    <slots.Slot name="wuu.default-preview/application.composer" context={{ variant: "document", pane }} />
-  </WorkspaceDocumentTurnDock> : null;
+    <slots.Slot name="wuu.default-preview/application.composer" context={documentContext} />
+  </DocumentTurnDock> : null;
   const selectedTabID = conversationActive ? WORKSPACE_CONVERSATION_TAB_ID : activeTabID;
   const visibleTabs = tabs;
   const activeTab = activeTabID ? visibleTabs.find((tab) => tab.id === activeTabID) : undefined;
   const showingPicker = !activeTab || activeTab.kind === "new";
   const activeSideTab = activeTab?.kind === "side-chat" ? activeTab : undefined;
   const sideOwner = activeSideTab?.threadID ? threadSessionTabID(activeSideTab.threadID) : activeSideTab?.id;
-  const needsSideLoad = Boolean(activeSideTab?.threadID && sideOwner && (!snapshot.drafts.sideChats?.[sideOwner] || !sideThreadByID.has(activeSideTab.threadID)));
+  const hasSideDraft = useSyncExternalStore(application.subscribe, () => Boolean(sideOwner && application.getSnapshot().drafts.sideChats?.[sideOwner]));
+  const needsSideLoad = Boolean(activeSideTab?.threadID && sideOwner && (!hasSideDraft || !sideThreadByID.has(activeSideTab.threadID)));
   const [sideLoadFailed, setSideLoadFailed] = useState<string>();
   function loadSideTab(tab: NonNullable<typeof activeSideTab>): void {
     setSideLoadFailed(undefined);
@@ -487,7 +517,7 @@ function WorkspacePanelContent({
 
   // The split only exists once the body mounts; a panel that starts closed must
   // attach the fit observer when it opens, not keep the stored width forever.
-  const bodyMounted = present || bodyPrewarmed || fileTabs.length > 0;
+  const bodyMounted = present || bodyPrewarmed || tabs.length > 0;
 
   useEffect(() => {
     const split = fileSplitRef.current;
@@ -743,8 +773,8 @@ function WorkspacePanelContent({
     onCloseTab(tab.id);
   }
 
-  const headerTabs = visibleTabs.map((tab) => {
-    const busy = (tab.kind === "terminal" && terminalThread?.status === "in_progress") ||
+  const headerTabs = useMemo(() => visibleTabs.map((tab) => {
+    const busy = (tab.kind === "terminal" && terminalBusy) ||
       (tab.kind === "browser" && browserActivity?.state === "active") ||
       (tab.kind === "side-chat" && Boolean(tab.threadID && sideThreadByID.get(tab.threadID)?.status === "in_progress"));
     return {
@@ -755,8 +785,8 @@ function WorkspacePanelContent({
       busy: busy || undefined,
       dirty: (tab.kind === "file" && dirtyFileTabIDs.has(tab.id)) || undefined,
     };
-  });
-  const headerSnapshot = immutableHeaderSnapshot({
+  }), [visibleTabs, terminalBusy, browserActivity?.state, sideThreadByID, dirtyFileTabIDs, t]);
+  const headerContext = useMemo(() => ({ snapshot: immutableHeaderSnapshot({
     scope: "workspace",
     title: conversationActive ? conversationTab?.title : activeTab ? workspaceViewTabLabel(activeTab) : t("workspace.artifactsAndTools"),
     subtitle: !conversationActive && (activeTab?.kind === "file" || activeTab?.kind === "diff") ? activeTab.path : undefined,
@@ -764,7 +794,16 @@ function WorkspacePanelContent({
     activeTabId: conversationActive ? conversationTab?.id : selectedTabID,
     busy: headerTabs.some((tab) => tab.busy) || undefined,
     dirty: headerTabs.some((tab) => tab.dirty) || undefined,
-  });
+  }) }), [headerTabs, activeTab, conversationTab, conversationActive, selectedTabID, t]);
+  const activeViewKind = conversationActive ? "conversation" : activeTab?.kind;
+  const workspaceHeaderContext = useMemo(() => Object.freeze({ scope: "workspace", open, globalized, activeViewKind }),
+    [open, globalized, activeViewKind]);
+  const panelActive = open && !covered && !conversationActive;
+  const treeVisible = panelActive && fileTreeShown && (activeTab?.kind === "files" || activeTab?.kind === "file");
+  const treeContext = useMemo(() => ({ root: workspaceContext?.cwd, selectedFilePath, visible: treeVisible }),
+    [workspaceContext?.cwd, selectedFilePath, treeVisible]);
+  const pluginContext = useMemo(() => activeTab?.kind === "plugin" ? { pluginId: activeTab.pluginId,
+    generation: activeTab.fingerprint, viewTypeId: activeTab.viewTypeId, tabId: activeTab.id, region: "workspace" } : undefined, [activeTab]);
 
   return (
     <>
@@ -829,16 +868,11 @@ function WorkspacePanelContent({
       <div className="workspace-panel-tabbar" data-wuu-component="workspace-panel-header">
         <slots.Slot
           name="wuu.default-preview/workspace.header"
-          context={Object.freeze({
-            scope: "workspace",
-            open,
-            globalized,
-            activeViewKind: conversationActive ? "conversation" : activeTab?.kind,
-          })}
+          context={workspaceHeaderContext}
         />
         <slots.Slot
           name="wuu.default-preview/header.workspace"
-          context={{ snapshot: headerSnapshot }}
+          context={headerContext}
           fallback={(
             <>
         {globalized ? (
@@ -1023,16 +1057,13 @@ function WorkspacePanelContent({
                 <div className="workspace-files-content-body">
                   {fileTabs.map((tab) => (
                     <WorkspaceFileResource
-                      active={open && !conversationActive && activeTab?.kind === "file" && tab.id === activeFileTabID}
+                      active={panelActive && activeTab?.kind === "file" && tab.id === activeFileTabID}
                       key={tab.id}
                       onDirtyChange={updateFileDirtyState}
                       onOpenFile={onOpenFile}
                       tab={tab}
-                      refreshKey={
-                        open && activeTab?.kind === "file" && tab.id === activeFileTabID
-                          ? fileRefreshKey
-                          : undefined
-                      }
+                      running={running && tab.context.cwd === workspaceContext?.cwd}
+                      threadId={preview.threadId}
                     />
                   ))}
                 </div>
@@ -1082,11 +1113,10 @@ function WorkspacePanelContent({
                   </Tooltip>
                 ) : null}
                 <slots.Slot name="wuu.default-preview/workspace.file-tree"
-                  context={{ root: workspaceContext?.cwd, selectedFilePath,
-                    visible: open && fileTreeShown && (activeTab?.kind === "files" || activeTab?.kind === "file") }}
+                  context={treeContext}
                   fallback={<WorkspaceFileTree
                     activeContext={workspaceContext}
-                    open={open && fileTreeShown && (activeTab?.kind === "files" || activeTab?.kind === "file")}
+                    open={treeVisible}
                     selectedFilePath={selectedFilePath}
                     onOpenFile={onOpenFile}
                   />}
@@ -1129,7 +1159,7 @@ function WorkspacePanelContent({
               >
                 <WorkspaceBrowserPanel
                   visible={open && !conversationActive && activeTab?.kind === "browser"}
-                  threadID={terminalThread?.id}
+                  threadID={preview.threadId}
                   activeContext={activeContext}
                   activity={browserActivity}
                   dockTarget={browserDockTarget}
@@ -1147,7 +1177,7 @@ function WorkspacePanelContent({
                 <WorkspaceTerminalHost
                   active={open && !conversationActive && activeTab?.kind === "terminal"}
                   activeContext={workspaceContext}
-                  thread={terminalThread}
+                  application={application} threadId={preview.threadId}
                 />
               </div>
             ) : null}
@@ -1169,55 +1199,40 @@ function WorkspacePanelContent({
               { label: t("common.delete"), danger: true, disabled: sideThreadByID.get(sideMenu.threadId)?.status === "in_progress",
                 onSelect: () => { void removeSideChat(sideMenu.threadId, false).catch(showErrorToast); } },
             ]} />}
-            {activeTab?.kind === "files" || activeTab?.kind === "file" || activeTab?.kind === "browser" || activeTab?.kind === "terminal" || activeTab?.kind === "side-chat" ? null : (
-              <div
-                className="workspace-panel-content-swap"
-                key={activeTab?.id ?? "picker"}
-              >
-                {showingPicker ? (
-                  <WorkspaceToolPicker
+            {tabs.map(tab => {
+              if (tab.kind !== "review" && tab.kind !== "diff" && tab.kind !== "artifact") return null;
+              const selected = activeTabID === tab.id;
+              const active = panelActive && selected;
+              return <RetainedWorkspaceTab key={tab.id} active={active} selected={selected}>
+                {tab.kind === "artifact" ? (
+                  <div className="workspace-artifact-document" ref={selected ? artifactContentRef : undefined}>
+                    <ArtifactPreview active={active} artifact={tab.artifact} threadID={tab.threadID}
+                      initialPage={tab.page} pageRequest={tab.pageRequest} cwd={tab.cwd} mode="panel"
+                      onClose={() => onCloseTab(tab.id)} />
+                    {focusedComposer && selected ? (
+                      <div ref={documentComposerRef} className="workspace-document-composer" data-testid="workspace-document-composer">
+                        {focusedComposer}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : tab.kind === "diff" ? (
+                  <TurnFileDiffPanel active={active} selection={tab.selection} onClose={() => onCloseTab(tab.id)} />
+                ) : <WorkspaceReviewPanel active={active} environment={application.environment} onOpenFile={onOpenFile} />}
+              </RetainedWorkspaceTab>;
+            })}
+            {showingPicker || activeTab?.kind === "plugin" ? (
+              <div className="workspace-panel-content-swap enter" key={activeTab?.id ?? "picker"}>
+                {showingPicker ? <WorkspaceToolPicker
                     slots={slots}
                     onSelectTool={onOpenTool}
                     sideChats={sideCatalogParent ? <SideChatPicker
                       key={sideCatalogParent} application={application}
-                      parentThreadId={sideCatalogParent} revision={snapshot.sideConversation.catalogRevision} tabs={tabs}
+                      parentThreadId={sideCatalogParent} revision={sideCatalogRevision} tabs={tabs}
                       liveChats={sideThreadByID} remove={removeSideChat} /> : undefined}
                   />
-                ) : activeTab.kind === "diff" ? (
-                  <TurnFileDiffPanel
-                    selection={activeTab.selection}
-                    onClose={() => onCloseTab(activeTab.id)}
-                  />
-                ) : activeTab.kind === "artifact" ? (
-                  <div className="workspace-artifact-document" ref={artifactContentRef}>
-                  <ArtifactPreview
-                    active={open && !conversationActive}
-                    artifact={activeTab.artifact}
-                    threadID={activeTab.threadID}
-                    initialPage={activeTab.page}
-                    pageRequest={activeTab.pageRequest}
-                    cwd={activeTab.cwd}
-                    mode="panel"
-                    onClose={() => onCloseTab(activeTab.id)}
-                  />
-                  {focusedComposer ? (
-                    <div ref={documentComposerRef} className="workspace-document-composer" data-testid="workspace-document-composer">
-                      {focusedComposer}
-                    </div>
-                  ) : null}
-                  </div>
-                ) : activeTab.kind === "review" ? (
-                  <WorkspaceReviewPanel
-                    environment={application.environment}
-                    onOpenFile={onOpenFile}
-                  />
-                ) : activeTab.kind === "plugin" ? (
-                  <slots.Slot name="wuu.default-preview/workspace.view"
-                    context={{ pluginId: activeTab.pluginId, generation: activeTab.fingerprint,
-                      viewTypeId: activeTab.viewTypeId, tabId: activeTab.id, region: "workspace" }} />
-                ) : null}
+                  : <slots.Slot name="wuu.default-preview/workspace.view" context={pluginContext} />}
               </div>
-            )}
+            ) : null}
           </div>
         </>
       ) : null}
@@ -1226,15 +1241,31 @@ function WorkspacePanelContent({
   );
 }
 
+function RetainedWorkspaceTab({ active, selected, children }: { active: boolean; selected: boolean; children: ReactNode }) {
+  const [visited, setVisited] = useState(false);
+  if (active && !visited) setVisited(true);
+  return active || visited ? <div className="workspace-panel-content-swap" hidden={!selected}>{children}</div> : null;
+}
+
+function DocumentTurnDock({ application, threadId, ...props }: {
+  application: ApplicationServiceV1; threadId?: string;
+} & Omit<React.ComponentProps<typeof WorkspaceDocumentTurnDock>, "turns">) {
+  const turns = useSyncExternalStore(application.subscribe, () =>
+    application.getSnapshot().conversationWorkspace.threads.find(thread => thread.id === threadId)?.turns);
+  return <WorkspaceDocumentTurnDock {...props} turns={(turns as Thread["turns"] | undefined) ?? []} />;
+}
+
 function WorkspaceTerminalHost({
   active,
   activeContext,
-  thread,
+  application, threadId,
 }: {
   active: boolean;
   activeContext?: RuntimeContext;
-  thread?: Thread;
+  application: ApplicationServiceV1; threadId?: string;
 }): JSX.Element {
+  const thread = useSyncExternalStore(application.subscribe, () =>
+    application.getSnapshot().conversationWorkspace.threads.find(thread => thread.id === threadId)) as Thread | undefined;
   const [Panel, setPanel] = useState<WorkspaceTerminalPanelComponent | undefined>(
     () => cachedWorkspaceTerminalPanel,
   );
@@ -1261,18 +1292,20 @@ function WorkspaceTerminalHost({
   return <Panel active={active} activeContext={activeContext} thread={thread} />;
 }
 
-function WorkspaceFileResource({
+const WorkspaceFileResource = memo(function WorkspaceFileResource({
   active,
   onDirtyChange,
   onOpenFile,
   tab,
-  refreshKey,
+  running,
+  threadId,
 }: {
   active: boolean;
   onDirtyChange: (tabID: string, dirty: boolean) => void;
   onOpenFile: (path: string, sourceContext?: Exclude<RuntimeContext, { kind: "user" }>) => void;
   tab: WorkspaceFileViewTab;
-  refreshKey?: string;
+  running: boolean;
+  threadId?: string;
 }): JSX.Element {
   const handleDirtyChange = useCallback(
     (state: WorkspaceFileDirtyState) => onDirtyChange(tab.id, state.dirty),
@@ -1300,14 +1333,15 @@ function WorkspaceFileResource({
         anchor={tab.anchor}
         editorResourceID={tab.id}
         selection={tab.selection}
-        refreshKey={refreshKey}
+        running={running}
+        threadId={threadId}
         selectedFilePath={tab.path}
         onOpenFile={handleOpenFile}
         onDirtyChange={handleDirtyChange}
       />
     </div>
   );
-}
+});
 
 function SortableWorkspaceViewTab({
   tab,

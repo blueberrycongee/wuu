@@ -1,3 +1,4 @@
+import { sameSnapshotValue } from "./plugins/ImmutableSnapshot";
 import { useEffect, useMemo, useState } from "react";
 import { FileText, X } from "./WuuIcons";
 import type { GitFileDiffResult, WorkspaceFileReadResult } from "../shared/protocol";
@@ -83,9 +84,11 @@ function currentVersionLabel(
 
 export function TurnFileDiffPanel({
   selection,
+  active = true,
   onClose,
 }: {
   selection?: TurnFileDiffSelection;
+  active?: boolean;
   onClose: () => void;
 }): JSX.Element | null {
   const { locale, t, formatNumber } = useI18n();
@@ -96,22 +99,28 @@ export function TurnFileDiffPanel({
   const [currentMissing, setCurrentMissing] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
     setCurrentFile(undefined);
     setGitFile(undefined);
     setCurrentMissing(false);
-    if (!selection?.cwd) return () => { cancelled = true; };
+    setLoadingCurrent(Boolean(selection?.cwd && workspaceRelativePath(selection.path, selection.cwd)));
+  }, [selection]);
+
+  useEffect(() => {
+    if (!active || !selection?.cwd) return;
 
     const path = workspaceRelativePath(selection.path, selection.cwd);
-    if (!path) return () => { cancelled = true; };
-    setLoadingCurrent(true);
+    if (!path) return;
+    let cancelled = false;
     void window.wuu
       .readWorkspaceFile(path, selection.cwd)
       .then((result) => {
-        if (!cancelled) setCurrentFile(result);
+        if (!cancelled) {
+          setCurrentMissing(false);
+          setCurrentFile(current => sameSnapshotValue(current, result) ? current : result);
+        }
       })
       .catch(() => {
-        if (!cancelled) setCurrentMissing(true);
+        if (!cancelled) { setCurrentFile(undefined); setCurrentMissing(true); }
       })
       .finally(() => {
         if (!cancelled) setLoadingCurrent(false);
@@ -119,12 +128,12 @@ export function TurnFileDiffPanel({
     void window.wuu
       .readGitFileDiff(path, selection.cwd)
       .then((result) => {
-        if (!cancelled) setGitFile(result);
+        if (!cancelled) setGitFile(current => sameSnapshotValue(current, result) ? current : result);
       })
-      .catch(() => undefined);
+      .catch(() => { if (!cancelled) setGitFile(undefined); });
 
     return () => { cancelled = true; };
-  }, [selection]);
+  }, [selection, active]);
 
   const views = useMemo(() => {
     if (!selection) return [] as Array<{ id: ArtifactView; label: string }>;
