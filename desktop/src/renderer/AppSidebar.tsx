@@ -1620,11 +1620,10 @@ export function AppSidebar({
             onSelect: () => openPluginNavigation(entry.pluginId, entry.view, entry.instanceId),
           })),
         ]}
-        footerLeading={<DesktopUpdateButton navigation={navigation} />}
-        footer={<SidebarSettingsMenu
-          disabled={!initialized}
-          onOpenSettings={(page) => activateNative(() => onOpenSettings(page))}
-        />}
+        footer={<>
+          <DesktopUpdateButton navigation={navigation} />
+          <SidebarSettingsMenu disabled={!initialized} onOpenSettings={(page) => activateNative(() => onOpenSettings(page))} />
+        </>}
       />
       </HoverRevealScopeContext.Provider>
       <div className="sidebar-content" inert={!sidebarVisible || settingsActive} aria-hidden={settingsActive || undefined}>

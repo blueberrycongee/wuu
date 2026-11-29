@@ -2,13 +2,11 @@ import { useEffect, useRef, type PointerEvent } from "react";
 import { RIBBON_COMPACT_WIDTH, RIBBON_MAX_WIDTH } from "../shared/navigationRibbon";
 
 const expandedWidth = 248;
-const collapseOvershoot = 24;
 
-/** Dragging past the compact endpoint previews collapse until pointer release. */
 export function RibbonResizeHandle({ width, label, onResize, onCancel }: {
   width: number;
   label: string;
-  onResize: (width: number, finished: boolean, collapsed?: boolean) => void;
+  onResize: (width: number, finished: boolean) => void;
   onCancel: () => void;
 }): JSX.Element {
   const handle = useRef<HTMLDivElement>(null);
@@ -29,8 +27,7 @@ export function RibbonResizeHandle({ width, label, onResize, onCancel }: {
     handle.current?.removeAttribute("data-resizing");
     if (handle.current?.hasPointerCapture(session.pointerId)) handle.current.releasePointerCapture(session.pointerId);
     if (cancelled) { latest.current.onCancel(); return; }
-    const collapsed = session.current <= RIBBON_COMPACT_WIDTH - collapseOvershoot;
-    latest.current.onResize(collapsed ? session.width : session.current < 100 ? RIBBON_COMPACT_WIDTH : session.current, true, collapsed);
+    latest.current.onResize(session.current < 100 ? RIBBON_COMPACT_WIDTH : session.current, true);
   };
   useEffect(() => {
     const cancel = () => finish(true);
@@ -49,9 +46,9 @@ export function RibbonResizeHandle({ width, label, onResize, onCancel }: {
   const move = (event: PointerEvent<HTMLDivElement>) => {
     track(event);
     if (!drag.current || drag.current.pointerId !== event.pointerId) return;
-    const next = Math.min(RIBBON_MAX_WIDTH, drag.current.width + event.clientX - drag.current.x);
+    const next = Math.max(RIBBON_COMPACT_WIDTH, Math.min(RIBBON_MAX_WIDTH, drag.current.width + event.clientX - drag.current.x));
     drag.current.current = next;
-    latest.current.onResize(Math.max(RIBBON_COMPACT_WIDTH, next), false, next <= RIBBON_COMPACT_WIDTH - collapseOvershoot);
+    latest.current.onResize(next, false);
   };
   return <div ref={handle} className="ribbon-resizer" role="separator" aria-label={label} aria-orientation="vertical"
     aria-valuemin={RIBBON_COMPACT_WIDTH} aria-valuemax={RIBBON_MAX_WIDTH} aria-valuenow={width} tabIndex={0}
