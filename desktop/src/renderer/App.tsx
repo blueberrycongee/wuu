@@ -1448,7 +1448,7 @@ export function App({ application, slots, shellPluginId }: {
   }), [composerFocusTargets, settingsOpen, dockComposerRef, runtimeControlsTarget]);
   const previewSlotContext = useMemo(() => ({ layout: {
     registerFocusTarget: registerPreviewFocusTarget,
-    covered: settingsOpen || showingWebsite || userSpaceViewActive,
+    covered: settingsOpen || showingWebPage || userSpaceViewActive,
     toolsVisible: workspaceControlsVisible,
     runtimeControlsRef: setRuntimeControlsTarget,
     open: rightPanelOpen,
@@ -1462,7 +1462,7 @@ export function App({ application, slots, shellPluginId }: {
     browserOverlaySuppressed,
     documentComposer: documentComposerVisible,
     pane: conversationWorkspace.activePane,
-  } }), [registerPreviewFocusTarget, settingsOpen, showingWebsite, userSpaceViewActive, workspaceControlsVisible, rightPanelOpen, rightPanelAnimating, initialized, rightPanelGlobalized, workspaceSheetPhase, toggleWorkspacePanelGlobalized, rightPanelAutoGlobalized, workspaceRightPanelDockableWithoutSidebar, browserOverlaySuppressed, documentComposerVisible, conversationWorkspace.activePane]);
+  } }), [registerPreviewFocusTarget, settingsOpen, showingWebPage, userSpaceViewActive, workspaceControlsVisible, rightPanelOpen, rightPanelAnimating, initialized, rightPanelGlobalized, workspaceSheetPhase, toggleWorkspacePanelGlobalized, rightPanelAutoGlobalized, workspaceRightPanelDockableWithoutSidebar, browserOverlaySuppressed, documentComposerVisible, conversationWorkspace.activePane]);
   const settingsSlotContext = useMemo(() => ({ layout: {
     browserSettingsAllowed: !poppedOutMode,
     embedded: embeddedSettings,

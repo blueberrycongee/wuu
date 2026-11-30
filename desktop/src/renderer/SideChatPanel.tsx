@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ApplicationServiceV1, UICompositionV1 } from "../../../packages/plugin-sdk/src/ui";
 import type { Thread } from "../shared/protocol";
 import { ConversationTurnList } from "./ConversationTurnList";
 import { ConversationRenderActivityProvider } from "./ConversationRenderActivity";
@@ -8,12 +9,17 @@ import { latestAgentMessageItemID, TurnView } from "./TurnView";
 import { useI18n } from "./i18n";
 import { ChevronDown, ChevronRight } from "./WuuIcons";
 
-export function SideChatPanel({ active, thread, loading, revealRequestId, composer, onOpenFile }: {
+// Preview tabs may remount while their application still publishes the last focus intent.
+const consumedFocus = new WeakMap<ApplicationServiceV1, number>();
+
+export const SideChatPanel = memo(function SideChatPanel({ application, active, thread, loading, focusRequestId, ownerTabId, Slot, onOpenFile }: {
+  application: ApplicationServiceV1;
   active: boolean;
   thread?: Thread;
   loading: boolean;
-  revealRequestId?: number;
-  composer: ReactNode;
+  focusRequestId?: number;
+  ownerTabId: string;
+  Slot: UICompositionV1["Slot"];
   onOpenFile(path: string): void;
 }): JSX.Element {
   const { t } = useI18n();
@@ -60,16 +66,19 @@ export function SideChatPanel({ active, thread, loading, revealRequestId, compos
   }, [expanded, inheritedThrough, thread?.turns]);
   const latestMessageID = useMemo(() => latestAgentMessageItemID(turns), [turns]);
 
-  const focusedOnOpen = useRef(false);
+  const composer = useMemo(() => <Slot name="wuu.default-preview/application.composer"
+    context={{ ownerTabId, sideChat: true, visible: active }} />, [Slot, ownerTabId, active]);
   useEffect(() => {
-    if (!active || loading) { focusedOnOpen.current = false; return; }
-    if (isTouchWebShell() || (focusedOnOpen.current && revealRequestId === undefined)) return;
+    if (!active || loading || focusRequestId === undefined || consumedFocus.get(application) === focusRequestId || isTouchWebShell()) return;
     const frame = window.requestAnimationFrame(() => {
-      footerRef.current?.querySelector<HTMLElement>('[data-wuu-component="composer-input"]')?.focus({ preventScroll: true });
-      focusedOnOpen.current = true;
+      const input = footerRef.current?.querySelector<HTMLElement>('[data-wuu-component="composer-input"]');
+      if (input) {
+        consumedFocus.set(application, focusRequestId);
+        input.focus({ preventScroll: true });
+      }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [active, loading, revealRequestId]);
+  }, [application, active, loading, focusRequestId]);
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const footer = footerRef.current;
@@ -108,4 +117,4 @@ export function SideChatPanel({ active, thread, loading, revealRequestId, compos
       <div className="side-thread-panel__composer-host">{composer}</div>
     </div>
   </aside>;
-}
+});

@@ -4,7 +4,50 @@ import { ApplicationPreview } from "./ApplicationPreview";
 // Public contracts: normalized resource identity, MRU focus restoration,
 // immutable caller data, and history-owned artifact provenance.
 describe("application preview ownership", () => {
-  afterEach(() => window.sessionStorage.clear());
+  afterEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.removeItem("wuu.desktop.sideChatTabs.v1");
+  });
+
+  async function saveSideChatOverFile() {
+    const host = { getThreads: () => [], changed: vi.fn() };
+    const preview = new ApplicationPreview(host);
+    const context = { kind: "no_project" as const, cwd: "/workspace" };
+    preview.getSnapshot("parent-a");
+    await preview.invoke("preview.open-file", { context, path: "first.md" });
+    const fileId = preview.getSnapshot().activeTabId!;
+    await preview.invoke("preview.open-file", { context, path: "second.md" });
+    await preview.invoke("preview.focus-tab", { tabId: fileId });
+    const side = { kind: "side-chat" as const, id: "side", threadID: "child", parentThreadID: "parent-a" };
+    preview.openSideChat(side);
+    return { host, fileId, side };
+  }
+
+  it("returns to the last viewed file when switching away from or closing a recovered side chat", async () => {
+    const { host, fileId, side } = await saveSideChatOverFile();
+    const restored = new ApplicationPreview(host);
+    expect(restored.getSnapshot("parent-a").activeTabId).toBe(side.id);
+    expect(restored.getSnapshot("parent-b").activeTabId).toBe(fileId);
+    expect(restored.getSnapshot("parent-a").activeTabId).toBe(side.id);
+
+    const reopened = new ApplicationPreview(host);
+    expect(reopened.getSnapshot("parent-a").activeTabId).toBe(side.id);
+    await reopened.invoke("preview.close-tab", { tabId: side.id });
+    expect(reopened.getSnapshot().activeTabId).toBe(fileId);
+  });
+
+  it("shows the shared file on draft startup and persists the fallback after entering another parent", async () => {
+    const { host, fileId, side } = await saveSideChatOverFile();
+    const draft = new ApplicationPreview(host);
+    expect(draft.getSnapshot(null).activeTabId).toBe(fileId);
+    expect(draft.getSnapshot("parent-a").activeTabId).toBe(side.id);
+
+    const other = new ApplicationPreview(host);
+    expect(other.getSnapshot("parent-b").activeTabId).toBe(fileId);
+    const reopened = new ApplicationPreview(host);
+    expect(reopened.getSnapshot("parent-a").activeTabId).toBe(fileId);
+    expect(other.getSnapshot("parent-a").activeTabId).toBe(side.id);
+  });
   it("deduplicates normalized files and restores the most recently used surviving tab", async () => {
     const preview = new ApplicationPreview({ getThreads: () => [], changed: vi.fn() });
     const context = { kind: "no_project" as const, cwd: "/workspace" };

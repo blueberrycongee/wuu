@@ -447,17 +447,22 @@ async function verifySideChatTabs(variant) {
     await clickButton(".workspace-right-panel", "New page");
     await waitFor(selector => Boolean(document.querySelector(selector)), "workspace tool picker", picker);
   };
-  const ask = async (question) => {
+  const ask = async (question, stream = false) => {
     await openPicker();
     await clickButton(picker, "New side chat");
     await waitFor(selector => document.activeElement === document.querySelector(`${selector} textarea`), "new side input focus", side);
+    if (stream) await evaluate(() => window.selectionE2E.streamNextReply());
     await fill(`${side} textarea`, question);
     await press("Enter");
+    if (stream) {
+      await waitFor(selector => [...document.querySelectorAll(`${selector} .agent-text`)].some(node => node.textContent === "Side question"), "live side reply before completion", side);
+      await evaluate(() => window.selectionE2E.finishStream());
+    }
     await waitFor(selector => document.querySelector(selector)?.innerText.includes("Side question answered."), "side turn completion", side);
   };
   const first = "Review the second step in the proposed implementation and explain the alternative.";
   const second = "Compare the two possible defaults for the workspace panel.";
-  await ask(first);
+  await ask(first, true);
   await waitFor(selector => Boolean(document.querySelector(`${selector} .side-chat-inherited-toggle`)), "inherited context control", side);
   assert.equal(await evaluate(selector => document.querySelector(selector).innerText.includes("Prior parent answer"), side), false);
   await click(`${side} .side-chat-inherited-toggle`);
@@ -467,6 +472,79 @@ async function verifySideChatTabs(variant) {
   phase = "quote a side reply in its own conversation";
   const mainDraft = "Keep this draft in the main conversation.";
   await fill("[data-main-conversation-composer] textarea", mainDraft);
+  phase = "refresh the main catalog while typing beside an open side conversation";
+  const beforeRefresh = await snapshot();
+  const activeSideId = await evaluate(selector => document.querySelector(selector).dataset.threadId, side);
+  await evaluate(selector => {
+    const answer = [...document.querySelectorAll(`${selector} .agent-text`)].find(node => node.textContent === "Side question answered.");
+    if (!answer) throw new Error("Side answer missing before catalog refresh");
+    window.selectionRefreshAnswer = answer;
+  }, side);
+  const otherWindow = new BrowserWindow({ width: 320, height: 160, show: true });
+  try {
+    otherWindow.focus();
+    await waitFor(() => !document.hasFocus(), "another native window has focus");
+    await evaluate(() => window.selectionE2E.publishExternalThread());
+    // Focus refresh is throttled for ten seconds after the previous list request.
+    await waitFor(() => Date.now() - window.selectionE2E.snapshot().lastListAt >= 10000, "focus refresh is due", undefined, 15000);
+    await focusWindow();
+    await waitFor(() => [...document.querySelectorAll(".thread-row-main")].some(row => row.textContent.includes("External conversation")), "externally created conversation appears");
+  } finally { otherWindow.destroy(); }
+  await evaluate(() => window.selectionE2E.finishExternalThread());
+  await waitFor(() => [...document.querySelectorAll(".thread-row-main")].some(row => row.textContent.includes("Completed external conversation")), "completion refresh reconciles the external title");
+  if (process.argv.includes("--side-chat")) {
+    await evaluate(() => window.selectionE2E.renameExternalThread());
+    await waitFor(() => [...document.querySelectorAll(".thread-row-main")].some(row => row.textContent.includes("External conversation")), "visible heartbeat reconciles the external title", undefined, 70000);
+  }
+  await frame();
+  assert.equal((await snapshot()).resumes.filter(id => id === activeSideId).length, beforeRefresh.resumes.filter(id => id === activeSideId).length);
+  assert.ok(await evaluate(selector => document.querySelector(selector).innerText.includes("Side question answered."), side));
+  assert.ok(await evaluate(() => document.activeElement?.matches("[data-main-conversation-composer] textarea")));
+  assert.equal(await evaluate(composerValue), mainDraft);
+  assert.ok(await evaluate(() => window.selectionRefreshAnswer.isConnected), "side history remained mounted");
+  await screenshot("main-focus-after-window-return");
+
+  phase = "return from settings with a side conversation open";
+  await evaluate(() => document.querySelector('[data-settings-entry="settings"]').click());
+  await waitFor(() => Boolean(document.querySelector(".settings-shell")), "settings covers the workspace");
+  await press("Escape");
+  await waitFor(() => !document.querySelector(".settings-shell"), "settings closed");
+  await frame();
+  assert.equal(await evaluate(selector => document.querySelector(selector).contains(document.activeElement), side), false);
+
+  phase = "switch main conversations and return to the retained side tab";
+  const parentLabel = await evaluate(() => document.querySelector(".sidebar-session-row.active .thread-row-main").textContent);
+  await evaluate(() => [...document.querySelectorAll(".thread-row-main")].find(row => row.textContent.toLowerCase().includes("external conversation")).click());
+  await waitFor(() => !document.querySelector('[data-wuu-tab-kind="side-chat"]'), "side tab belongs to the previous parent");
+  await evaluate(label => [...document.querySelectorAll(".thread-row-main")].find(row => row.textContent === label).click(), parentLabel);
+  await waitFor(selector => Boolean(document.querySelector(selector)), "parent's side tab returns", tab);
+  await frame();
+  assert.ok(await evaluate(() => !document.activeElement?.closest(".side-thread-panel")));
+  await showWorkspacePanel();
+  await waitFor(selector => document.querySelector(selector)?.innerText.includes("Side question answered."), "retained side history after navigation", side);
+  assert.equal((await snapshot()).resumes.filter(id => id === activeSideId).length, beforeRefresh.resumes.filter(id => id === activeSideId).length);
+  assert.equal(await evaluate(composerValue), mainDraft);
+
+  if (process.argv.includes("--side-chat")) {
+    phase = "restore an open side chat and its draft after renderer restart";
+    const draft = "Unsent side question before restart";
+    await fill(`${side} textarea`, draft);
+    await evaluate(() => window.selectionE2E.saveSideHistoryForReload());
+    await win.loadFile(renderer);
+    await waitFor(() => Boolean(document.querySelector(".sidebar-session-row .thread-row-main")), "reloaded sidebar");
+    if (!await evaluate(() => document.querySelector(".conversation-pane .turn"))) await click(".sidebar-session-row .thread-row-main");
+    await showWorkspacePanel();
+    await waitFor(id => window.selectionE2E.snapshot().resumes.includes(id), "restoring the selected side history", activeSideId);
+    await click("[data-main-conversation-composer] textarea");
+    await evaluate(() => window.selectionE2E.releaseResume());
+    await waitFor(({ side, draft }) => document.querySelector(side)?.innerText.includes("Side question answered.")
+      && document.querySelector(`${side} textarea`)?.value === draft, "side history and unsent draft restored", { side, draft });
+    assert.ok(await evaluate(() => document.activeElement?.matches("[data-main-conversation-composer] textarea")));
+    assert.equal((await snapshot()).resumes.filter(id => id === activeSideId).length, 1);
+    assert.equal(await evaluate(composerValue), mainDraft);
+    await screenshot("side-chat-silent-restore");
+  }
+
   const source = await evaluate(selector => {
     const panel = document.querySelector(selector);
     const article = [...panel.querySelectorAll("article[data-response-item-id]")]
@@ -565,7 +643,7 @@ async function verifySideChatTabs(variant) {
   }, "promoted conversation shows both its own and inherited history", second);
   await click(".sidebar-session-row:not(:has(.thread-row-fork-icon)) .thread-row-main");
   assert.equal((await snapshot()).sideChats.filter(row => row.placement === "side").length, 1);
-  report.sideChatChecks = { variant, checks: ["independent-side-tabs", "quote-side-reply-and-send", "append-main-quote-to-active-side-draft", "append-file-quote-to-last-side-draft", "collapsed-inherited-context", "close-and-reopen", "promote-to-main"] };
+  report.sideChatChecks = { variant, checks: ["window-focus-catalog-refresh", "completion-catalog-refresh", ...(process.argv.includes("--side-chat") ? ["visible-heartbeat", "silent-restart-recovery"] : []), "no-side-resume", "main-draft-and-focus", "settings-round-trip", "parent-round-trip", "side-stream-before-completion", "independent-side-tabs", "quote-side-reply-and-send", "append-main-quote-to-active-side-draft", "append-file-quote-to-last-side-draft", "collapsed-inherited-context", "close-and-reopen", "promote-to-main"] };
   writeReport();
 }
 
@@ -762,6 +840,7 @@ async function press(keyCode, modifiers = []) {
 }
 
 async function focusWindow() {
+  if (process.platform === "darwin" && win.isVisible() && !win.isFocused()) app.focus({ steal: true });
   win.focus();
   win.webContents.focus();
   await waitFor(() => document.hasFocus(), "native input focus");

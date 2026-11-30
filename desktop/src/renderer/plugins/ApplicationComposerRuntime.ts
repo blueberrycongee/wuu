@@ -3,7 +3,7 @@ import type { ApplicationSettingsViewV1 } from "../../../../packages/plugin-sdk/
 import type { SetStateAction } from "react";
 import type { ApplicationComposerRuntimeActionMapV1 as Actions, ApplicationComposerRuntimeChoiceV1, ApplicationComposerRuntimeOwnerV1, ApplicationComposerRuntimeSelectionV1, ApplicationComposerRuntimeViewV1 } from "../../../../packages/plugin-sdk/src/ui-composer-runtime";
 import type { EngineListResult, InitializeResult, RuntimeContext, Thread, ThreadStartParams } from "../../shared/protocol";
-import { activeThreadForState, activeThreadIDForState, isThreadRunning, sameRuntimeContext, type AppState } from "../AppState";
+import { activeThreadForState, activeThreadIDForState, isThreadRunning, sameRuntimeContext, threadForTab, type AppState } from "../AppState";
 import type { CodexModelLoadState } from "../ComposerTypes";
 import { createRuntimeSettingsActions } from "../RuntimeSettingsActions";
 import { rememberedEngineRuntime, resolveDraftEngineMemory, writeDraftEngineMemory } from "../DraftEngineMemory";
@@ -56,7 +56,7 @@ export class ApplicationComposerRuntime {
   }) {}
 
   private thread(state: AppState, tab: Tab): Thread | undefined {
-    return tab.kind === "thread" ? [state.thread, state.secondaryThread, ...state.threads].find(thread => thread?.id === tab.threadID) : undefined;
+    return tab.kind === "thread" ? threadForTab(state, tab.threadID) : undefined;
   }
   private sameContext(state: AppState, context: RuntimeContext): boolean {
     return sameRuntimeContext(state.activeContext, context) && state.activeContext?.cwd === context.cwd;

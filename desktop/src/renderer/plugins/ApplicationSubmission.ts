@@ -375,9 +375,12 @@ export class ApplicationSubmission {
         const created = operation.draft ? thread : upsertTurn(thread, optimistic);
         this.options.updateState(state => {
           const stillTarget = state.activeSessionTabID === source.id && sameRuntimeContext(state.activeContext, context);
+          if (source.sideParentThreadId && !state.sessionTabs.some(tab => tab.id === source.id)) return state;
           return { ...(stillTarget ? setThreadForPane(state, state.activePane, created) : state),
             sessionTabs: bindActiveSessionTabToThread(state.sessionTabs, source.id, created, context),
-            activeSessionTabID: stillTarget ? threadSessionTabID(created.id) : state.activeSessionTabID, threads: upsertThread(state.threads, created) };
+            activeSessionTabID: stillTarget ? threadSessionTabID(created.id) : state.activeSessionTabID,
+            ...(created.placement === "side" ? { sideThreads: upsertThread(state.sideThreads, created) }
+              : { threads: upsertThread(state.threads, created) }) };
         });
         if (source.sideParentThreadId) this.options.bindSideChat?.(source.id, thread.id);
       }

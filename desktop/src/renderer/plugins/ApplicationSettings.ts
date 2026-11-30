@@ -85,7 +85,7 @@ export class ApplicationSettings {
       });
     }
     const configuration = this.configuration;
-    const runningProviderNames = [...new Set([state.thread, state.secondaryThread, ...state.threads]
+    const runningProviderNames = [...new Set([state.thread, state.secondaryThread, ...state.threads, ...state.sideThreads]
       .filter(thread => thread && isThreadRunning(thread)).map(thread => thread!.model_provider.trim()).filter(Boolean))];
     const archivedThreads = state.threads.filter(thread => thread.archived).map(thread => {
       const project = state.projects.find(candidate => threadBelongsToWorkspace(thread, candidate));

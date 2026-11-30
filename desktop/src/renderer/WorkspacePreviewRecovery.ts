@@ -33,16 +33,19 @@ function selectionFrom(value: unknown): WorkspaceFileSelection | undefined {
 
 export function readWorkspacePreviewRecovery(): WorkspaceViewTabsState {
   const sideTabs: WorkspaceViewTab[] = [];
+  let activeSideTabId: string | undefined;
   try {
     const value: unknown = JSON.parse(window.localStorage.getItem(SIDE_TABS_KEY) ?? "[]");
     if (Array.isArray(value)) for (const item of value) {
       const row = record(item);
       if (row?.kind === "side-chat" && typeof row.id === "string" && typeof row.parentThreadID === "string" && typeof row.threadID === "string") {
+        if (row.active === true) activeSideTabId = row.id;
         sideTabs.push({ kind: "side-chat", id: row.id, parentThreadID: row.parentThreadID, threadID: row.threadID });
       }
     }
   } catch { /* Storage is optional. */ }
-  const initial = { ...initialWorkspaceViewTabsState, tabs: sideTabs, activationHistory: sideTabs.map(tab => tab.id) };
+  const initial = { ...initialWorkspaceViewTabsState, tabs: sideTabs, activeTabID: activeSideTabId,
+    activationHistory: sideTabs.filter(tab => tab.id !== activeSideTabId).map(tab => tab.id) };
   try {
     const raw = window.sessionStorage.getItem(TABS_KEY);
     if (!raw || raw.length > 512 * 1024) return initial;
@@ -58,9 +61,12 @@ export function readWorkspacePreviewRecovery(): WorkspaceViewTabsState {
       const anchor = typeof item.anchor === "string" && item.anchor.length <= 4096 ? item.anchor : undefined;
       if (!tabs.some(existing => existing.id === tab.id)) tabs.push({ ...tab, ...(selection ? { selection } : {}), ...(anchor ? { anchor } : {}) });
     }
-    const active = typeof saved.activeFileTabId === "string" && tabs.some(tab => tab.id === saved.activeFileTabId)
-      ? saved.activeFileTabId : tabs.findLast(tab => tab.kind === "file")?.id;
-    return { tabs, activeTabID: active, activeFileTabID: active, activationHistory: tabs.filter(tab => tab.id !== active).map(tab => tab.id) };
+    const activeFileTabID = tabs.find(tab => tab.kind === "file" && tab.id === saved.activeFileTabId)?.id
+      ?? tabs.findLast(tab => tab.kind === "file")?.id;
+    const activeTabID = activeSideTabId ?? activeFileTabID;
+    const activationHistory = tabs.filter(tab => tab.id !== activeTabID && tab.id !== activeFileTabID).map(tab => tab.id);
+    if (activeFileTabID && activeFileTabID !== activeTabID) activationHistory.push(activeFileTabID);
+    return { tabs, activeTabID, activeFileTabID, activationHistory };
   } catch {
     return initial;
   }
@@ -68,7 +74,8 @@ export function readWorkspacePreviewRecovery(): WorkspaceViewTabsState {
 
 export function writeWorkspacePreviewRecovery(state: WorkspaceViewTabsState): void {
   try {
-    window.localStorage.setItem(SIDE_TABS_KEY, JSON.stringify(state.tabs.filter(tab => tab.kind === "side-chat" && tab.threadID)));
+    window.localStorage.setItem(SIDE_TABS_KEY, JSON.stringify(state.tabs.filter(tab => tab.kind === "side-chat" && tab.threadID)
+      .map(tab => tab.id === state.activeTabID ? { ...tab, active: true } : tab)));
     const files = state.tabs.filter(tab => tab.kind === "file").slice(0, 100);
     if (!files.length) { window.sessionStorage.removeItem(TABS_KEY); return; }
     window.sessionStorage.setItem(TABS_KEY, JSON.stringify({ version: 1, files, activeFileTabId: state.activeFileTabID }));

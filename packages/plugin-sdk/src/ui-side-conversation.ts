@@ -16,6 +16,8 @@ export interface ApplicationSideConversationViewV1 {
 export interface ApplicationSideConversationActionMapV1 {
   /** A selection alone appends to the parent's current side draft. A new page starts a fresh draft. */
   "side.open": { input: { readonly parentThreadId: string; readonly threadId?: string; readonly prompt?: string; readonly selection?: SideConversationSelectionV1 }; result: { readonly tabId: string } };
+  /** Load history and draft for an existing preview tab without selecting or revealing it. */
+  "side.restore": { input: { readonly parentThreadId: string; readonly threadId: string }; result: void };
   "side.list": { input: { readonly parentThreadId: string }; result: { readonly threads: readonly ApplicationConversationThreadV1[] } };
   "side.promote": { input: { readonly threadId: string }; result: void };
   "side.delete": { input: { readonly threadId: string }; result: void };
