@@ -44,7 +44,8 @@ export function readWorkspacePreviewRecovery(): WorkspaceViewTabsState {
       }
     }
   } catch { /* Storage is optional. */ }
-  const initial = { ...initialWorkspaceViewTabsState, tabs: sideTabs, activeTabID: activeSideTabId, activationHistory: sideTabs.map(tab => tab.id) };
+  const initial = { ...initialWorkspaceViewTabsState, tabs: sideTabs, activeTabID: activeSideTabId,
+    activationHistory: sideTabs.filter(tab => tab.id !== activeSideTabId).map(tab => tab.id) };
   try {
     const raw = window.sessionStorage.getItem(TABS_KEY);
     if (!raw || raw.length > 512 * 1024) return initial;
@@ -60,9 +61,12 @@ export function readWorkspacePreviewRecovery(): WorkspaceViewTabsState {
       const anchor = typeof item.anchor === "string" && item.anchor.length <= 4096 ? item.anchor : undefined;
       if (!tabs.some(existing => existing.id === tab.id)) tabs.push({ ...tab, ...(selection ? { selection } : {}), ...(anchor ? { anchor } : {}) });
     }
-    const active = typeof saved.activeFileTabId === "string" && tabs.some(tab => tab.id === saved.activeFileTabId)
-      ? saved.activeFileTabId : tabs.findLast(tab => tab.kind === "file")?.id;
-    return { tabs, activeTabID: activeSideTabId ?? active, activeFileTabID: active, activationHistory: tabs.filter(tab => tab.id !== active).map(tab => tab.id) };
+    const activeFileTabID = tabs.find(tab => tab.kind === "file" && tab.id === saved.activeFileTabId)?.id
+      ?? tabs.findLast(tab => tab.kind === "file")?.id;
+    const activeTabID = activeSideTabId ?? activeFileTabID;
+    const activationHistory = tabs.filter(tab => tab.id !== activeTabID && tab.id !== activeFileTabID).map(tab => tab.id);
+    if (activeFileTabID && activeFileTabID !== activeTabID) activationHistory.push(activeFileTabID);
+    return { tabs, activeTabID, activeFileTabID, activationHistory };
   } catch {
     return initial;
   }

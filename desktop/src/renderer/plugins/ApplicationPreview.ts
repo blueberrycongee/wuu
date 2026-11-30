@@ -37,25 +37,32 @@ export class ApplicationPreview {
   getSnapshot(parentThreadID: string | null | undefined = this.parentThreadID): PreviewTabs {
     const parent = parentThreadID ?? undefined;
     if (parent !== this.parentThreadID) {
+      const previous = this.state;
+      const previousTab = previous.tabs.find(tab => tab.id === previous.activeTabID);
+      const leavingSide = previousTab?.kind === "side-chat" && previousTab.parentThreadID !== parent;
       const sideTabsChanged = this.state.tabs.some(tab => tab.kind === "side-chat"
         && (tab.parentThreadID === this.parentThreadID || tab.parentThreadID === parent));
       this.parentThreadID = parent;
       this.sideChatFocusRequest = undefined;
-      if (!sideTabsChanged) return this.snapshot;
-      const previousTab = this.state.tabs.find(tab => tab.id === this.state.activeTabID);
+      if (!sideTabsChanged && !leavingSide) return this.snapshot;
       const returning = parent && this.lastSideTab.get(parent);
-      if (previousTab?.kind === "side-chat" && previousTab.parentThreadID !== parent) {
+      if (leavingSide) {
         this.lastSideTab.set(previousTab.parentThreadID, previousTab.id);
-        const remaining = this.state.activationHistory.findLast(id => this.state.tabs.some(tab => tab.id === id && (tab.kind !== "side-chat" || tab.parentThreadID === parent)));
-        this.state = focusViewTab(this.state, remaining);
+        this.state = focusViewTab(previous, this.lastVisibleTab(previous));
       }
       if (parent && returning) {
         this.state = focusViewTab(this.state, returning);
         this.lastSideTab.delete(parent);
       }
+      if (this.state !== previous) writeWorkspacePreviewRecovery(this.state);
       this.snapshot = this.project(this.state, this.conversationOpen);
     }
     return this.snapshot;
+  }
+
+  private lastVisibleTab(state: WorkspaceViewTabsState): string | undefined {
+    return state.activationHistory.findLast(id => state.tabs.some(tab => tab.id === id
+      && (tab.kind !== "side-chat" || tab.parentThreadID === this.parentThreadID)));
   }
 
   sideChatForSelection(parentThreadID: string): WorkspaceSideChatViewTab | undefined {
@@ -98,9 +105,8 @@ export class ApplicationPreview {
     const conversationSelected = state.activeTabID === WORKSPACE_CONVERSATION_TAB_ID;
     // Keep the last resource available to the dock while the expanded strip
     // uses the same selection history for conversations and resources.
-    const activeTabId = conversationSelected
-      ? state.activationHistory.findLast(id => tabs.some(tab => tab.id === id))
-      : tabs.some(tab => tab.id === state.activeTabID) ? state.activeTabID : undefined;
+    const activeTabId = state.activeTabID === undefined || tabs.some(tab => tab.id === state.activeTabID)
+      ? state.activeTabID : this.lastVisibleTab(state);
     // Inputs are data-only; no origin WeakRef or render callbacks enter this owner.
     const projectedTabs = this.immutable(tabs);
     const previous = this.snapshot?.tabs;
