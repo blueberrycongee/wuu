@@ -165,6 +165,8 @@ type AppState = {
   sessionTabs: SessionTab[];
   activeSessionTabID: string;
   threads: Thread[];
+  /** Loaded side conversations belong to their preview tabs across catalog refreshes. */
+  sideThreads: Thread[];
   running: boolean;
   status: string;
   // turnTokenUsage tracks per-turn cumulative token counts
@@ -287,6 +289,7 @@ const initialState: AppState = {
   sessionTabs: [],
   activeSessionTabID: "",
   threads: [],
+  sideThreads: [],
   running: false,
   status: "connecting",
   turnTokenUsage: {},
@@ -335,11 +338,7 @@ function serverEventTargetsActiveContext(
   // Execution ownership can differ from the conversation's workspace. Keep
   // session events flowing to loaded conversations without admitting another
   // runtime's configuration or unscoped lifecycle events.
-  return Boolean(threadID && (
-    state.thread?.id === threadID
-    || state.secondaryThread?.id === threadID
-    || state.threads.some(thread => thread.id === threadID)
-  ));
+  return Boolean(threadID && threadForTab(state, threadID));
 }
 
 type StreamingNotificationHandling =
@@ -507,12 +506,7 @@ function notificationTargetsKnownThread(
   state: AppState,
 ): boolean {
   const threadID = threadIDFromParams(params);
-  return (
-    !threadID ||
-    threadID === state.thread?.id ||
-    threadID === state.secondaryThread?.id ||
-    state.threads.some((thread) => thread.id === threadID)
-  );
+  return !threadID || Boolean(threadForTab(state, threadID));
 }
 
 function appendStreamDelta(
@@ -709,15 +703,13 @@ function reduceNotification(
       if (!thread) {
         return state;
       }
-      if (!threadMatchesActiveContext(thread, state.activeContext)) {
-        return state;
+      if (thread.placement === "side") {
+        // Only opening a side tab admits it. Late lifecycle events cannot reopen a closed one.
+        return state.sideThreads.some(side => side.id === thread.id)
+          ? updateThreadByID(state, thread.id, current => mergeListedThread(current, thread)) : state;
       }
-      const currentThread =
-        state.thread?.id === thread.id
-          ? state.thread
-          : state.secondaryThread?.id === thread.id
-            ? state.secondaryThread
-            : state.threads.find((item) => item.id === thread.id);
+      if (!threadMatchesActiveContext(thread, state.activeContext)) return state;
+      const currentThread = threadForTab(state, thread.id);
       // Creation and resume snapshots can arrive after a newer local send.
       // Preserve that input and its sidebar label through the same merge used
       // by background lists.
@@ -779,7 +771,10 @@ function reduceNotification(
     }
     case "thread/updated": {
       const thread = threadFromRecord(recordValue(params, "thread"));
-      if (!thread || !threadMatchesActiveContext(thread, state.activeContext)) {
+      if (!thread) return state;
+      if (thread.placement === "side"
+        ? !state.sideThreads.some(side => side.id === thread.id)
+        : !threadMatchesActiveContext(thread, state.activeContext)) {
         return state;
       }
       return reconcileSnapshotCompletion(
@@ -1319,6 +1314,13 @@ function updateThreadByID(
         ?? sortThreads([...state.threads.filter((item) => item.id !== thread.id), thread]),
       sessionTabs: syncThreadSessionTabTitle(state.sessionTabs, thread),
     };
+  }
+  const side = state.sideThreads.find(thread => thread.id === threadID);
+  if (side) {
+    const updated = update(side);
+    if (updated === side) return state;
+    return { ...state, sideThreads: state.sideThreads.map(thread => thread === side ? updated : thread),
+      sessionTabs: syncThreadSessionTabTitle(state.sessionTabs, updated) };
   }
   const index = state.threads.findIndex((thread) => thread.id === threadID);
   if (index < 0) {
@@ -2548,7 +2550,7 @@ function threadForTab(state: AppState, threadID: string): Thread | undefined {
   if (state.secondaryThread?.id === threadID) {
     return state.secondaryThread;
   }
-  return state.threads.find((thread) => thread.id === threadID);
+  return state.sideThreads.find(thread => thread.id === threadID) ?? state.threads.find(thread => thread.id === threadID);
 }
 
 function threadNeedsResumeOnReselect(state: AppState, threadID: string): boolean {

@@ -47,7 +47,10 @@ export interface ApplicationPreviewWorkspaceV1 {
   readonly workspaceContext?: ApplicationPreviewContextV1;
   readonly threadId?: string;
   readonly conversationTitle: string;
+  /** @deprecated File views subscribe to their resource directly. */
   readonly fileRefreshKey?: string;
+  /** The latest explicit request to focus the composer of a preview tab. */
+  readonly sideChatFocusRequest?: { readonly id: number; readonly tabId: string };
   readonly browserActivity?: ApplicationActivityV1;
   readonly browserDockTarget?: BrowserDockTargetV1;
   readonly browserNavigation?: BrowserNavigationRequestV1;

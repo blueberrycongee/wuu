@@ -7,7 +7,7 @@ import { createComposerMessage, type QueuedComposerMessage } from "../ComposerMe
 import { hasAuthenticatedProvider } from "../RuntimeHelpers";
 import { createImmutableSnapshotProjector } from "./ImmutableSnapshot";
 
-const names = new Set<keyof Actions>(["side.open", "side.list", "side.promote", "side.delete", "context-chat.submit"]);
+const names = new Set<keyof Actions>(["side.open", "side.restore", "side.list", "side.promote", "side.delete", "context-chat.submit"]);
 export function isApplicationSideConversationAction(action: string): action is keyof Actions { return names.has(action as keyof Actions); }
 
 interface Host {
@@ -15,7 +15,7 @@ interface Host {
   updateState(update: SetStateAction<AppState>): void;
   changed(): void;
   isNavigationPending(): boolean;
-  open(input: Actions["side.open"]["input"], signal?: AbortSignal): Promise<Actions["side.open"]["result"]>;
+  open(input: Actions["side.open"]["input"], signal?: AbortSignal, restoreOnly?: boolean): Promise<Actions["side.open"]["result"]>;
   remove(threadId: string, promote: boolean): Promise<void>;
   getContextChatRuntime(): { pending: boolean; requiresHostModel: boolean; params: ThreadStartParams };
   submitBackground(message: QueuedComposerMessage, thread: Thread, context: RuntimeContext): Promise<boolean>;
@@ -67,6 +67,10 @@ export class ApplicationSideConversation {
   async invoke<A extends keyof Actions>(action: A, input: Actions[A]["input"], signal?: AbortSignal): Promise<Actions[A]["result"]> {
     if (action === "context-chat.submit") return await this.contextChat(input as Actions["context-chat.submit"]["input"]) as Actions[A]["result"];
     if (action === "side.open") return await this.host.open(input as Actions["side.open"]["input"], signal) as Actions[A]["result"];
+    if (action === "side.restore") {
+      await this.host.open(input as Actions["side.restore"]["input"], signal, true);
+      return undefined as Actions[A]["result"];
+    }
     if (action === "side.list") {
       const parentThreadId = (input as Actions["side.list"]["input"]).parentThreadId;
       if (this.getSnapshot().parentThreadId !== parentThreadId) throw new Error("The side conversation source changed");

@@ -48,7 +48,7 @@ describe("shared application state", () => {
     const child: Thread = { ...thread, id: "child", parent_id: thread.id, placement: "side" };
     const forkThread = vi.fn().mockRejectedValueOnce(new Error("fork failed")).mockResolvedValue({ thread: child });
     const startTurn = vi.fn().mockResolvedValue({ turn: { id: "turn", items: [], status: "in_progress" } });
-    window.wuu = { forkThread, startTurn, resumeThread: vi.fn().mockResolvedValue({ thread: child }) } as unknown as WuuDesktopApi;
+    window.wuu = { forkThread, startTurn, deleteThread: vi.fn().mockResolvedValue({}), resumeThread: vi.fn().mockResolvedValue({ thread: child }) } as unknown as WuuDesktopApi;
     const controller = new ApplicationController({ ...initialState, activeContext: context, thread, threads: [thread],
       initialized: submissionInitialized, activeSessionTabID: "thread:main", sessionTabs: [createThreadSessionTab(thread, context)] });
     const { tabId } = await controller.invoke("side.open", { parentThreadId: thread.id });
@@ -62,9 +62,13 @@ describe("shared application state", () => {
     expect(controller.getSnapshot().tabs.primaryThreadId).toBe("main");
     expect(controller.getSnapshot().previewWorkspace.tabs).toContainEqual(expect.objectContaining({ id: tabId, kind: "side-chat", threadID: "child" }));
     await controller.invoke("preview.close-tab", { tabId });
+    expect(controller.getSnapshot().conversationWorkspace.threads.some(row => row.id === child.id)).toBe(false);
     await controller.invoke("side.open", { parentThreadId: thread.id, threadId: child.id });
     expect(forkThread).toHaveBeenCalledTimes(2);
     expect(controller.getSnapshot().previewWorkspace.tabs).toContainEqual(expect.objectContaining({ threadID: "child" }));
+    await controller.invoke("side.delete", { threadId: child.id });
+    expect(controller.getSnapshot().conversationWorkspace.threads.some(row => row.id === child.id)).toBe(false);
+    expect(controller.getSnapshot().drafts.sideChats?.["thread:child"]).toBeUndefined();
   });
 
   it("collects selections in the current parent's open side draft until a new page is chosen", async () => {
@@ -319,7 +323,7 @@ describe("shared application state", () => {
     await controller.invoke("preview.set-visibility", { open: true });
     await controller.invoke("preview.open-url", { url: "https://example.test/page" });
     const view = controller.getSnapshot().previewWorkspace;
-    expect(view).toMatchObject({ ownerTabId: "thread:secondary", threadId: "secondary", workspaceContext: { cwd: "/worktree" }, activeContext: { cwd: "/project" }, conversationTitle: "Secondary", fileRefreshKey: "version", activeTabId: "terminal", browserNavigation: { url: "https://example.test/page" } });
+    expect(view).toMatchObject({ ownerTabId: "thread:secondary", threadId: "secondary", workspaceContext: { cwd: "/worktree" }, activeContext: { cwd: "/project" }, conversationTitle: "Secondary", activeTabId: "terminal", browserNavigation: { url: "https://example.test/page" } });
     expect(view.tabs.some(tab => tab.kind === "browser")).toBe(true);
     expect(Object.isFrozen(view.workspaceContext)).toBe(true);
     await controller.invoke("preview.open-url", { url: "https://example.test/external", modifiers: { metaKey: true } });

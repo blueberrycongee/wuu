@@ -106,7 +106,7 @@ export class ApplicationController implements HostApplicationService {
       getSource: () => {
         const root = workspacePanelContext(this.state.activeContext, activeThreadForState(this.state))?.cwd;
         const running = new Set<string>();
-        for (const thread of [this.state.thread, this.state.secondaryThread, ...this.state.threads]) {
+        for (const thread of [this.state.thread, this.state.secondaryThread, ...this.state.threads, ...this.state.sideThreads]) {
           if (thread?.cwd && isThreadRunning(thread)) running.add(`${thread.id}\0${thread.cwd}`);
         }
         const active = activeThreadForState(this.state);
@@ -124,7 +124,7 @@ export class ApplicationController implements HostApplicationService {
     return this.artifactsOwner ??= new ApplicationArtifacts(window.wuu, this.previewContent, resource => {
       // Source records, not artifact URLs or the currently selected connection,
       // identify the execution host for consumers without a presentation context.
-      const sources = [this.state.thread,this.state.secondaryThread,...this.state.threads]
+      const sources = [this.state.thread, this.state.secondaryThread, ...this.state.threads, ...this.state.sideThreads]
         .filter((thread): thread is Thread => Boolean(thread && thread.id === resource.threadId && (!resource.cwd || thread.cwd === resource.cwd)));
       const locators = new Map(sources.flatMap(thread => thread?.session_locator ? [[JSON.stringify(thread.session_locator),thread.session_locator] as const] : []));
       if (locators.size > 1) throw new Error("Artifact source execution host is ambiguous");
@@ -167,7 +167,7 @@ export class ApplicationController implements HostApplicationService {
     if (!message || !this.consumers) return false;
     const signal = this.lifetime!.signal;
     if ("thread_id" in target) {
-      const thread = [this.state.thread, this.state.secondaryThread, ...this.state.threads].find(thread => thread?.id === target.thread_id);
+      const thread = threadForTab(this.state, target.thread_id);
       return Boolean(thread && !thread.read_only && await this.applicationSubmission.submitBackground(message, thread, resolveThreadRuntimeContext(thread, this.state.projects)));
     }
     const { context, params } = await this.applicationComposerRuntime.getWorkspaceSubmissionRuntime(target.workspace);
@@ -460,14 +460,14 @@ export class ApplicationController implements HostApplicationService {
     return this.sideConversationOwner ??= new ApplicationSideConversation({
       getState: () => this.state, updateState: this.updateState, changed: () => this.publish(),
       isNavigationPending: () => Boolean(this.pendingNavigation && !this.pendingNavigation.contentReady),
-      open: (input, signal) => this.openSideChat(input, signal),
+      open: (input, signal, restoreOnly) => this.openSideChat(input, signal, restoreOnly),
       remove: (threadId, promote) => this.removeSideChat(threadId, promote),
       getContextChatRuntime: () => this.getSubmissionRuntime(this.state.activeSessionTabID),
       submitBackground: (message, thread, context) => this.applicationSubmission.submitBackground(message, thread, context),
       cacheThread: thread => this.sidebarCache.updateCachedSidebarThread(thread),
     });
   }
-  private async openSideChat(input: ApplicationSideConversationActionMapV1["side.open"]["input"], signal?: AbortSignal): Promise<{ tabId: string }> {
+  private async openSideChat(input: ApplicationSideConversationActionMapV1["side.open"]["input"], signal?: AbortSignal, restoreOnly = false): Promise<{ tabId: string }> {
     const { parentThreadId, selection, prompt } = input;
     const parent = activeThreadForState(this.state);
     const context = this.state.activeContext;
@@ -484,21 +484,24 @@ export class ApplicationController implements HostApplicationService {
     const threadId = input.threadId ?? selectionTarget?.threadID;
     const tabId = existing?.id ?? (threadId ? `side:${threadId}` : `draft:side:${crypto.randomUUID()}`);
     const ownerTabId = threadId ? threadSessionTabID(threadId) : tabId;
+    if (restoreOnly && !existing) throw new Error(translateCurrent("sideThread.unavailable"));
     if (threadId) {
-      const cached = threadForTab(this.state, threadId);
+      const cached = this.state.sideThreads.find(thread => thread.id === threadId);
       const needsResume = !cached || !this.state.sessionTabs.some(tab => tab.id === ownerTabId);
       const thread = needsResume ? requireThread(await window.wuu.resumeThread(threadId), "thread/resume did not return a thread") : cached;
       signal?.throwIfAborted();
       if (activeThreadForState(this.state)?.id !== parentThreadId || thread.id !== threadId || thread.placement !== "side" ||
         thread.parent_id !== parentThreadId || (selection && thread.read_only) ||
+        (existing && !this.applicationPreview.getSnapshot(parentThreadId).tabs.some(tab => tab.id === existing.id)) ||
         (needsResume && selectionTarget && this.applicationPreview.sideChatForSelection(parentThreadId)?.id !== tabId)) {
         throw new Error(translateCurrent("sideThread.unavailable"));
       }
       if (needsResume) {
-        this.updateState(state => ({ ...state, threads: upsertThread(state.threads, thread),
+        this.updateState(state => ({ ...state, sideThreads: upsertThread(state.sideThreads, thread),
           sessionTabs: ensureSessionTab(state.sessionTabs, createThreadSessionTab(thread, context, this.getComposerDraft(ownerTabId))) }));
       }
     }
+    if (restoreOnly) return { tabId };
     const newDraft = !threadId && !existing;
     if (newDraft || selection?.type === "file") {
       const draft = newDraft ? emptyComposerDraft() : this.getComposerDraft(ownerTabId);
@@ -530,10 +533,10 @@ export class ApplicationController implements HostApplicationService {
   private async removeSideChat(threadId: string, promote: boolean): Promise<void> {
     const metadata = promote ? (await window.wuu.promoteThread(threadId)).thread : (await window.wuu.deleteThread(threadId), undefined);
     this.applicationPreview.removeSideChat(threadId);
-    this.updateState(state => ({ ...state,
-      threads: metadata ? upsertThread(state.threads, metadata) : state.threads.filter(thread => thread.id !== threadId),
-    }));
-    if (metadata) this.sidebarCache.updateCachedSidebarThread(metadata);
+    if (metadata) {
+      this.updateState(state => ({ ...state, threads: upsertThread(state.threads, metadata) }));
+      this.sidebarCache.updateCachedSidebarThread(metadata);
+    }
   }
 
   private fileSelectionOwner?: ApplicationFileSelection;
@@ -585,9 +588,11 @@ export class ApplicationController implements HostApplicationService {
       changed: () => this.publish(), sidebarCache: this.sidebarCache, mutationActions: signal => this.mutationActions(signal),
       getPendingDraftTabIds: () => this.submissionOwner?.getPendingDraftTabIds() ?? [],
     });
-    this.applicationPreview = new ApplicationPreview({ artifacts: () => this.artifacts, getThreads: () => [this.state.thread, this.state.secondaryThread, ...this.state.threads]
+    this.applicationPreview = new ApplicationPreview({ artifacts: () => this.artifacts, getThreads: () => [this.state.thread, this.state.secondaryThread, ...this.state.threads, ...this.state.sideThreads]
       .filter((thread): thread is Thread => Boolean(thread)), changed: () => this.publish(),
-      closeSideChat: tab => this.updateState(state => ({ ...state, sessionTabs: state.sessionTabs.filter(owner => owner.id !== (tab.threadID ? threadSessionTabID(tab.threadID) : tab.id)) })) });
+      closeSideChat: tab => this.updateState(state => ({ ...state,
+        sideThreads: tab.threadID ? state.sideThreads.filter(thread => thread.id !== tab.threadID) : state.sideThreads,
+        sessionTabs: state.sessionTabs.filter(owner => owner.id !== (tab.threadID ? threadSessionTabID(tab.threadID) : tab.id)) })) });
     this.applicationSettings = new ApplicationSettings({ getState: () => this.state, updateState: this.updateState,
       changed: () => this.publish(), isNavigationPending: () => Boolean(this.pendingNavigation && !this.pendingNavigation.contentReady),
       deleteArchivedThread: id => this.mutationActions().deleteArchivedThread(id),
@@ -909,14 +914,13 @@ export class ApplicationController implements HostApplicationService {
     if (event.kind === "notification" && event.message.method === "thread/deleted") {
       const id = (event.message.params as { thread_id?: string } | undefined)?.thread_id;
       if (id) {
-        this.applicationPreview.removeSideChat(id);
-        this.updateState(state => ({ ...state, threads: state.threads.filter(thread => thread.id !== id || thread.placement !== "side") }));
+        this.applicationPreview.removeSideChat(id, true);
         this.applicationSideConversation.invalidateCatalog();
       }
     } else if (event.kind === "notification" && event.message.method === "thread/started") {
       const thread = (event.message.params as { thread?: Thread } | undefined)?.thread;
       if (thread && !thread.placement && thread.forked_from_id) {
-        if (this.knownThread(thread.id)?.placement === "side") this.applicationPreview.removeSideChat(thread.id);
+        this.applicationPreview.removeSideChat(thread.id);
         this.applicationSideConversation.invalidateCatalog();
       }
     }
@@ -1944,7 +1948,7 @@ export class ApplicationController implements HostApplicationService {
     const composerPending = Object.freeze(Object.entries(this.pendingComposer.pendingComposerMessagesByThread).map(([threadId, messages]) =>
       Object.freeze({ threadId, queued: Object.freeze(messages.queued.map(projectPending)), guides: Object.freeze(messages.guides.map(projectPending)) })));
     const turns = this.projectConversationTurns(thread ? this.projectConversationThread(thread) : undefined, running, locale);
-    const conversationThreads = [...new Map([...state.threads, state.secondaryThread, state.thread].filter((item): item is Thread => Boolean(item))
+    const conversationThreads = [...new Map([...state.threads, ...state.sideThreads, state.secondaryThread, state.thread].filter((item): item is Thread => Boolean(item))
       .map(item => [item.id, item])).values()].map(this.projectConversationThread);
     if (conversationThreads.length !== this.conversationThreadViews.length || conversationThreads.some((thread, index) => thread !== this.conversationThreadViews[index])) {
       this.conversationThreadViews = Object.freeze(conversationThreads);
@@ -2006,7 +2010,6 @@ export class ApplicationController implements HostApplicationService {
         workspaceContext: workspacePanelContext(state.activeContext, thread) && Object.freeze({ ...workspacePanelContext(state.activeContext, thread)! }),
         threadId: thread?.id, conversationTitle: conversationHeadingTitle(thread,
           activeSessionTab(state)?.kind === "draft" ? activeSessionTab(state)?.title : undefined, translateCurrent("tabs.newConversation")),
-        fileRefreshKey: isThreadRunning(thread) ? "running" : thread?.updated_at,
         browserActivity: this.activeBrowserActivity && Object.freeze({ ...this.activeBrowserActivity,
           interaction: this.activeBrowserActivity.interaction && Object.freeze({ ...this.activeBrowserActivity.interaction }) }),
         browserDockTarget: this.browserDockTarget,

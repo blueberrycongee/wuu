@@ -353,22 +353,25 @@ function WorkspacePanelContent({
   const activeTab = activeTabID ? visibleTabs.find((tab) => tab.id === activeTabID) : undefined;
   const showingPicker = !activeTab || activeTab.kind === "new";
   const activeSideTab = activeTab?.kind === "side-chat" ? activeTab : undefined;
-  const sideRevealRequestId = useSyncExternalStore(application.subscribe, () => {
-    const request = activeSideTab && application.getSnapshot().navigationWorkspace.regionVisibilityRequest;
-    return request?.region === "auxiliary" ? request.id : undefined;
-  });
   const sideOwner = activeSideTab?.threadID ? threadSessionTabID(activeSideTab.threadID) : activeSideTab?.id;
   const hasSideDraft = useSyncExternalStore(application.subscribe, () => Boolean(sideOwner && application.getSnapshot().drafts.sideChats?.[sideOwner]));
   const needsSideLoad = Boolean(activeSideTab?.threadID && sideOwner && (!hasSideDraft || !sideThreadByID.has(activeSideTab.threadID)));
   const [sideLoadFailed, setSideLoadFailed] = useState<string>();
-  function loadSideTab(tab: NonNullable<typeof activeSideTab>): void {
-    setSideLoadFailed(undefined);
-    void application.invoke("side.open", { parentThreadId: tab.parentThreadID, threadId: tab.threadID })
-      .catch(error => { setSideLoadFailed(tab.id); showErrorToast(error); });
-  }
+  const panelActive = open && !covered && !conversationActive;
+  const restoreId = activeSideTab?.threadID;
+  const restoreParent = activeSideTab?.parentThreadID;
+  const restoreTab = activeSideTab?.id;
   useEffect(() => {
-    if (open && !conversationActive && needsSideLoad && activeSideTab && sideLoadFailed !== activeSideTab.id) loadSideTab(activeSideTab);
-  }, [open, conversationActive, needsSideLoad, activeSideTab?.id, sideLoadFailed]);
+    if (!panelActive || !needsSideLoad || !restoreId || !restoreParent || !restoreTab || sideLoadFailed === restoreTab) return;
+    const request = new AbortController();
+    void application.invoke("side.restore", { parentThreadId: restoreParent, threadId: restoreId }, { signal: request.signal })
+      .catch(error => {
+        if (request.signal.aborted) return;
+        setSideLoadFailed(restoreTab);
+        showErrorToast(error);
+      });
+    return () => request.abort();
+  }, [application, panelActive, needsSideLoad, restoreId, restoreParent, restoreTab, sideLoadFailed]);
   const [sideMenu, setSideMenu] = useState<{ x: number; y: number; threadId: string; tabId: string }>();
   const removeSideChat = async (threadId: string, promote: boolean) => {
     if (!promote && !await confirmAction({
@@ -748,7 +751,6 @@ function WorkspacePanelContent({
   const activeViewKind = conversationActive ? "conversation" : activeTab?.kind;
   const workspaceHeaderContext = useMemo(() => Object.freeze({ scope: "workspace", open, globalized, activeViewKind }),
     [open, globalized, activeViewKind]);
-  const panelActive = open && !covered && !conversationActive;
   const treeVisible = panelActive && fileTreeShown && (activeTab?.kind === "files" || activeTab?.kind === "file");
   const treeContext = useMemo(() => ({ root: workspaceContext?.cwd, selectedFilePath, visible: treeVisible }),
     [workspaceContext?.cwd, selectedFilePath, treeVisible]);
@@ -1136,12 +1138,12 @@ function WorkspacePanelContent({
               const rendered = tab.id === activeSideTab?.id;
               const ownerTabId = tab.threadID ? threadSessionTabID(tab.threadID) : tab.id;
               return [<div key={tab.id} className="workspace-side-thread-content" hidden={!rendered}
-                inert={!open || conversationActive || !rendered}>
-                {sideLoadFailed === tab.id && needsSideLoad ? <button type="button" onClick={() => loadSideTab(tab)}>{t("settings.errorRetry")}</button>
-                  : <SideChatPanel active={open && !conversationActive && rendered}
-                      revealRequestId={sideRevealRequestId}
+                inert={!panelActive || !rendered}>
+                {sideLoadFailed === tab.id && needsSideLoad ? <button type="button" onClick={() => setSideLoadFailed(undefined)}>{t("settings.errorRetry")}</button>
+                  : <SideChatPanel application={application} active={panelActive && rendered}
+                      focusRequestId={preview.sideChatFocusRequest?.tabId === tab.id ? preview.sideChatFocusRequest.id : undefined}
                       thread={tab.threadID ? sideThreadByID.get(tab.threadID) : undefined} loading={rendered && needsSideLoad} onOpenFile={onOpenFile}
-                      composer={<slots.Slot name="wuu.default-preview/application.composer" context={{ ownerTabId, sideChat: true, visible: rendered && open && !conversationActive }} />} />}
+                      Slot={slots.Slot} ownerTabId={ownerTabId} />}
               </div>];
             })}
             {sideMenu && <ThreadContextMenu x={sideMenu.x} y={sideMenu.y} onClose={() => setSideMenu(undefined)} items={[

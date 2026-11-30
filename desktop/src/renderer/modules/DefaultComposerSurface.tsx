@@ -1,8 +1,9 @@
+import { sameSnapshotValue } from "../plugins/ImmutableSnapshot";
 import { ArtifactsProvider } from "../ArtifactsContext";
 import { ImagePreviewProvider } from "../ImagePreview";
 import { SettingsControlsProvider } from "../SettingsControlsContext";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type Ref } from "react";
-import type { UIRegisterFocusTargetV1, ApplicationPresentationAPI, ApplicationServiceV1, UICompositionV1, UISlotRenderProps } from "../../../../packages/plugin-sdk/src/ui";
+import type { UIRegisterFocusTargetV1, ApplicationPresentationAPI, ApplicationServiceV1, ApplicationSnapshotV1, UICompositionV1, UISlotRenderProps } from "../../../../packages/plugin-sdk/src/ui";
 import type { ApplicationPendingComposerMessageV1 } from "../../../../packages/plugin-sdk/src/ui-composer";
 import type { EngineInfo, MessageContentPart, ResponseSelection, RuntimeContext, UserQuestionRequest } from "../../shared/protocol";
 import { isPluginLifecycleCancellation, PluginActionNotStartedError } from "../../shared/PluginLifecycle";
@@ -34,15 +35,15 @@ export interface DefaultComposerLayout {
 
 /** A selected composer receives geometry only; every operation retains its public draft owner. */
 export function DefaultComposerSurface({ application, slots, ...layout }: DefaultComposerLayout & { application: ApplicationServiceV1; slots: UICompositionV1 }): JSX.Element | null {
-  // Field subscriptions keep the composer off stream-frame publications.
-  const drafts = useSyncExternalStore(application.subscribe, () => application.getSnapshot().drafts);
-  if (layout.sideChat) {
-    if (!layout.ownerTabId || !drafts.sideChats?.[layout.ownerTabId]) return null;
-    return <OwnedComposer application={application} slots={slots} {...layout} pane="primary" ownerTabId={layout.ownerTabId} />;
-  }
   const pane = layout.pane ?? "primary";
-  const ownerTabId = layout.ownerTabId ?? drafts[pane].ownerTabId;
-  if (!ownerTabId || drafts[pane].ownerTabId !== ownerTabId) return null;
+  const ownerTabId = useSyncExternalStore(application.subscribe, () => {
+    const drafts = application.getSnapshot().drafts;
+    if (layout.sideChat) return layout.ownerTabId && drafts.sideChats?.[layout.ownerTabId]?.ownerTabId;
+    const owner = drafts[pane].ownerTabId;
+    return !layout.ownerTabId || layout.ownerTabId === owner ? owner : undefined;
+  });
+  if (!ownerTabId) return null;
+  if (layout.sideChat) return <OwnedComposer application={application} slots={slots} {...layout} pane="primary" ownerTabId={ownerTabId} />;
   return <OwnedComposer key={pane} application={application} slots={slots} {...layout} pane={pane} ownerTabId={ownerTabId} />;
 }
 
@@ -53,19 +54,49 @@ async function openComposerPlugins(application: ApplicationServiceV1, pluginId?:
   await application.invoke("navigation.show-section", { section: "catalog" });
 }
 
+function composerView(snapshot: ApplicationSnapshotV1, ownerTabId: string, pane: "primary" | "secondary", sideChat: boolean, variant: ComposerVariant) {
+  const tab = snapshot.tabs.items.find(row => row.id === ownerTabId);
+  const threadId = tab?.threadId;
+  const { submission, drafts, tabs, conversationActions } = snapshot;
+  const failedDraftTabID = !sideChat && submission.failedDraftTabIds.find(id => tabs.items.some(row => row.id === id));
+  return {
+    tab, runtime: snapshot.composerRuntime.owners.find(row => row.ownerTabId === ownerTabId),
+    draft: sideChat ? drafts.sideChats?.[ownerTabId] : drafts[pane],
+    attachments: drafts.attachments, split: !sideChat && drafts.split,
+    switching: Boolean(tabs.pending), activePane: tabs.activePane, canSubmit: tabs.canSubmit,
+    failureVisible: sideChat || (tabs.activePane === pane && submission.failedDraftTabIds.length === 0),
+    failedDraftTabID, interrupted: drafts.recoveryNotices.some(row => row.ownerTabId === failedDraftTabID),
+    workspaces: snapshot.workspaces.workspaces, thread: snapshot.conversationWorkspace.threads.find(row => row.id === threadId),
+    pending: snapshot.composerPending.find(row => row.threadId === (threadId ?? ownerTabId)),
+    operations: submission.operations.filter(row => row.ownerTabId === ownerTabId || Boolean(threadId && row.threadId === threadId)),
+    creation: submission.pendingCreations.find(row => row.ownerTabId === ownerTabId),
+    stop: submission.stopRequests.find(row => row.threadId === threadId),
+    editingSubmitting: Boolean(conversationActions.editing?.threadId === threadId && conversationActions.editing?.submitting),
+    offer: conversationActions.questions.find(row => row.thread_id === threadId && row.mode === "offer"),
+    document: variant === "document" ? snapshot.previewWorkspace.tabs.find(row => row.id === snapshot.previewWorkspace.activeTabId) : undefined,
+  };
+}
+
 function OwnedComposer({ application, slots, variant = "dock", pane, ownerTabId, sideChat = false, containerRef, registerFocusTarget, runtimeControlsTarget, visible = true }: DefaultComposerLayout & { application: ApplicationServiceV1; slots: UICompositionV1; pane: "primary" | "secondary"; ownerTabId: string }): JSX.Element | null {
   const { t } = useI18n();
   const presentNavigation = usePresentedNavigation();
-  // The composer also reads conversationWorkspace (thread continuation), which
-  // carries live stream text, so a whole-snapshot subscription is honest here.
-  const view = useSyncExternalStore(application.subscribe, application.getSnapshot);
-  const composerRuntime = view.composerRuntime;
-  const tabs = view.tabs;
+  const view = useSyncExternalStore(application.subscribe, useMemo(() => {
+    let source: ApplicationSnapshotV1;
+    let previous: ReturnType<typeof composerView>;
+    return () => {
+      const snapshot = application.getSnapshot();
+      if (snapshot === source) return previous;
+      source = snapshot;
+      const next = composerView(snapshot, ownerTabId, pane, sideChat, variant);
+      if (!sideChat || !sameSnapshotValue(previous, next)) previous = next;
+      return previous;
+    };
+  }, [application, ownerTabId, pane, sideChat, variant]));
   const getPresentation = useCallback(() => application.composerPresentation.getSnapshot(ownerTabId), [application, ownerTabId]);
   const livePresentation = useSyncExternalStore(application.composerPresentation.subscribe, getPresentation);
   const liveEnvironment = useSyncExternalStore(application.environment.subscribe, application.environment.getSnapshot);
-  const liveRuntime = composerRuntime.owners.find(row => row.ownerTabId === ownerTabId);
-  const switching = Boolean(tabs.pending);
+  const liveRuntime = view.runtime;
+  const switching = view.switching;
   // Only data survives the pending destination. The controls below always bind
   // the current application/owner, and their interaction gate stays closed.
   const settledVisual = useRef({ presentation: livePresentation, environment: liveEnvironment, runtime: liveRuntime });
@@ -85,13 +116,13 @@ function OwnedComposer({ application, slots, variant = "dock", pane, ownerTabId,
   // branch control for a known non-repository or an as-yet unknown target.
   const branchPickerPending = environmentPending && liveEnvironment.status?.is_repo !== false && Boolean(liveEnvironment.root)
     && Boolean(liveEnvironment.status?.is_repo || settledVisual.current.environment.status?.is_repo);
-  const tab = tabs.items.find(row => row.id === ownerTabId);
+  const tab = view.tab;
   const textOwner = JSON.stringify([pane, ownerTabId, tab?.workspaceId, tab?.workspaceRoot]);
   const controls = useMemo(() => createComposerControls(application, { ownerTabId, pane, sideChat }), [application, ownerTabId, pane, sideChat]);
   const services = useMemo(() => ({ slots, ownerTabId, presentation: application.composerPresentation, view: presentation, catalog: application.catalog, settingsControls: application.settingsControls,
-    conversationPluginsSupported: composerRuntime.owners.find(row => row.ownerTabId === ownerTabId)?.engines.find(engine => engine.id === (composerRuntime.owners.find(row => row.ownerTabId === ownerTabId)?.selection.engine || "wuu"))?.capabilities?.includes("conversation-plugins") ?? false,
+    conversationPluginsSupported: runtime?.engines.find(engine => engine.id === (runtime.selection.engine || "wuu"))?.capabilities?.includes("conversation-plugins") ?? false,
     openPlugins: (pluginId?: string) => openComposerPlugins(application, pluginId),
-  }), [application, slots, ownerTabId, presentation, composerRuntime.owners]);
+  }), [application, slots, ownerTabId, presentation, runtime]);
   const [, redraw] = useReducer(value => value + 1, 0);
   const attachments = useMemo(() => createApplicationComposerAttachments(application, () => redraw()), [application]);
   useEffect(() => { attachments.resume(); return () => attachments.dispose(); }, [attachments]);
@@ -177,7 +208,7 @@ function OwnedComposer({ application, slots, variant = "dock", pane, ownerTabId,
     const target = submitAfterRebind.current;
     if (!target || target.application !== application) return;
     setDeferredSubmission(undefined);
-    const current = sideChat ? view.drafts.sideChats?.[ownerTabId] : view.drafts[pane];
+    const current = view.draft;
     if (!current) return;
     const text = pendingText.current?.owner === textOwner ? pendingText.current.text
       : contentRef.current?.querySelector("textarea")?.value ?? current.text;
@@ -207,32 +238,31 @@ function OwnedComposer({ application, slots, variant = "dock", pane, ownerTabId,
     return () => { cancellation.abort(); window.removeEventListener("focus", refresh); };
   }, [application, ownerTabId, pane, switching, liveRuntime?.engineSelectionPending]);
   const presentationConfiguration = useMemo(() => structuredClone(presentation.configuration), [presentation.configuration]);
-  const draft = sideChat ? view.drafts.sideChats?.[ownerTabId] : view.drafts[pane];
+  const draft = view.draft;
   if (!runtime || !tab || draft?.ownerTabId !== ownerTabId) return null;
-  const Input = view.drafts.split && !sideChat ? SplitPaneComposer : Composer;
+  const Input = view.split ? SplitPaneComposer : Composer;
   const selection = runtime.selection;
   const context: RuntimeContext = tab.workspaceId ? { kind: "project", project_id: tab.workspaceId, cwd: tab.workspaceRoot } : { kind: "no_project", cwd: tab.workspaceRoot };
-  const projects = view.workspaces.workspaces.map(workspace => ({ id: workspace.id, name: workspace.name, path: workspace.root, missing: !workspace.available }));
-  const resources = new Map(view.drafts.attachments.map(row => [row.id, row]));
+  const projects = view.workspaces.map(workspace => ({ id: workspace.id, name: workspace.name, path: workspace.root, missing: !workspace.available }));
+  const resources = new Map(view.attachments.map(row => [row.id, row]));
   const images = (ids: readonly string[]) => ids.flatMap(id => resources.has(id) ? [attachments.read(resources.get(id)!) as ComposerImage] : []);
   const files = (ids: readonly string[]) => ids.flatMap(id => resources.has(id) ? [attachments.read(resources.get(id)!) as ComposerFile] : []);
-  const pending = view.composerPending.find(row => row.threadId === (presentation.threadId ?? ownerTabId));
-  const retained = view.submission.operations.filter(row => row.draftPending);
-  const draftPending = retained.some(row => row.ownerTabId === ownerTabId || row.threadId && row.threadId === presentation.threadId);
+  const pending = view.pending;
+  const retained = view.operations.filter(row => row.draftPending);
+  const draftPending = retained.length > 0;
   const queued = (rows: readonly ApplicationPendingComposerMessageV1[] = []): QueuedComposerMessage[] => rows.filter(row => !retained.some(operation => operation.messageID === row.id)).map(row => ({ ...row, images: images(row.imageIds), files: files(row.fileIds) }));
   const visibleResources = [...draft.imageIds, ...draft.fileIds, ...(pending?.queued ?? []).flatMap(row => [...row.imageIds, ...row.fileIds]), ...(pending?.guides ?? []).flatMap(row => [...row.imageIds, ...row.fileIds])];
   attachments.retainVisible(visibleResources);
-  const failedSend = view.submission.operations.find(row => row.mode && row.phase === "failed" && row.error
-    && (row.ownerTabId === ownerTabId || Boolean(presentation.threadId && row.threadId === presentation.threadId)));
-  const creation = view.submission.pendingCreations.find(row => row.ownerTabId === ownerTabId);
-  const stop = view.submission.stopRequests.find(row => row.threadId === presentation.threadId);
-  const editingSubmitting = Boolean(view.conversationActions.editing?.threadId === presentation.threadId && view.conversationActions.editing?.submitting);
+  const failedSend = view.operations.find(row => row.mode && row.phase === "failed" && row.error);
+  const creation = view.creation;
+  const stop = view.stop;
+  const editingSubmitting = view.editingSubmitting;
   const running = Boolean(creation || editingSubmitting || !presentation.readOnly && presentation.turnRunning);
   const configuration = presentationConfiguration && { ...presentationConfiguration, provider: presentation.running ? presentationConfiguration.provider : selection.provider, model: presentation.running ? presentationConfiguration.model : selection.model,
     effort: selection.effort, variant: selection.variant, speed: selection.speed,
     permissions: { mode: selection.permissionMode, approve_for_me: selection.approveForMe } } as ComposerConfiguration;
-  const offer = view.conversationActions.questions.find(row => row.thread_id === presentation.threadId && row.mode === "offer");
-  const document = variant === "document" ? view.previewWorkspace.tabs.find(row => row.id === view.previewWorkspace.activeTabId) : undefined;
+  const offer = view.offer;
+  const document = view.document;
   const submissionContext = JSON.stringify([offer?.request_id, document?.kind === "file" ? ["file", document.path]
     : document?.kind === "artifact" ? ["artifact", document.artifact.id, document.threadID, document.artifact.sha256] : null]);
   const submit = async (mode: "queue" | "steer", text?: string, contentParts?: MessageContentPart[]) => {
@@ -264,9 +294,9 @@ function OwnedComposer({ application, slots, variant = "dock", pane, ownerTabId,
     onCancel={() => application.invoke("question.cancel", { requestId: offer.request_id })}
     onHold={() => application.invoke("question.hold", { requestId: offer.request_id })}
     onCustom={async text => { if (text?.trim()) await application.invoke("question.send-offer", { requestId: offer.request_id, text }); else contentRef.current?.querySelector<HTMLElement>('[data-wuu-component="composer-input"]')?.focus({ preventScroll: true }); }} /> : undefined;
-  const failedDraftTabID = view.submission.failedDraftTabIds.find(id => view.tabs.items.some(tab => tab.id === id));
-  const recoveryNotice = !sideChat && visible && !switching && view.tabs.activePane === pane && failedDraftTabID ?
-    <DraftRecoveryNotice interrupted={view.drafts.recoveryNotices.some(notice => notice.ownerTabId === failedDraftTabID)} onOpen={() => {
+  const failedDraftTabID = view.failedDraftTabID;
+  const recoveryNotice = !sideChat && visible && !switching && view.activePane === pane && failedDraftTabID ?
+    <DraftRecoveryNotice interrupted={view.interrupted} onOpen={() => {
       void presentNavigation(() => application.invoke("tab.select", { tabId: failedDraftTabID })).catch(reportPresentedNavigationError);
     }} /> : null;
   return <ArtifactsProvider application={application}><ImagePreviewProvider><SettingsControlsProvider controls={application.settingsControls}><ComposerServicesProvider value={services}><FileSelectionProvider application={application} source={{ ownerTabId }}><div ref={contentRef} hidden={!visible} inert={!visible} style={{ display: visible ? "contents" : "none" }}>
@@ -280,10 +310,10 @@ function OwnedComposer({ application, slots, variant = "dock", pane, ownerTabId,
       onChangeSelection={selection => run(controls.setSelections(draft.selections.map(row => row.id === selection.id ? selection : row)))}
       onRemoveSelection={id => run(controls.setSelections(draft.selections.filter(row => row.id !== id)))}
       queuedMessages={queued(pending?.queued)} guideMessages={queued(pending?.guides)} running={running}
-      sendDisabled={!view.tabs.canSubmit || !runtime.available || runtime.engineSelectionPending || Boolean(stop)}
+      sendDisabled={!view.canSubmit || !runtime.available || runtime.engineSelectionPending || Boolean(stop)}
       clearOnSubmit={false} draftPending={draftPending}
-      submitting={editingSubmitting || view.submission.operations.some(row => (row.ownerTabId === ownerTabId || Boolean(presentation.threadId && row.threadId === presentation.threadId)) && (row.phase === "preparing" || row.phase === "sending"))}
-      continuation={threadContinuationTarget(view.conversationWorkspace.threads.find(thread => thread.id === presentation.threadId), application.invoke)}
+      submitting={editingSubmitting || view.operations.some(row => row.phase === "preparing" || row.phase === "sending")}
+      continuation={threadContinuationTarget(view.thread, application.invoke)}
       stopState={stop?.phase} runtimeControlsDisabled={Boolean(creation || editingSubmitting || runtime.busy)}
       telemetryTurnID={presentation.turnId} contextUsage={presentation.contextUsage} status={presentation.status}
       readOnly={presentation.readOnly} interactionDisabled={switching || !visible} initialized={configuration}
@@ -334,7 +364,7 @@ function OwnedComposer({ application, slots, variant = "dock", pane, ownerTabId,
       queryHistory={[...presentation.queryHistory]} requestedHandoffIntent={presentation.requestedHandoffIntent} />
     <SubmissionFailureNotice ownerTabId={ownerTabId} operationID={failedSend?.operationID} sourceOwnerTabId={failedSend?.ownerTabId} error={failedSend?.error}
       onReviewPlugins={() => run(services.openPlugins())}
-      visible={visible && !switching && (sideChat || (view.tabs.activePane === pane && view.submission.failedDraftTabIds.length === 0))}
+      visible={visible && !switching && view.failureVisible}
       onRetry={() => run(submit(failedSend?.mode === "steer" ? "steer" : "queue"))} />
   </div></FileSelectionProvider></ComposerServicesProvider></SettingsControlsProvider></ImagePreviewProvider></ArtifactsProvider>;
 }

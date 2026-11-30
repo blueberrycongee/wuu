@@ -9,7 +9,7 @@ import { closeViewTab, closeViewTabsWhere, focusViewTab, openViewTab, reorderVie
   workspaceArtifactViewTab, workspaceDiffViewTab, workspaceFileViewTab, workspacePluginViewTab,
   workspaceToolViewTab, WORKSPACE_CONVERSATION_TAB_ID, type WorkspaceViewTabsState, type WorkspaceSideChatViewTab } from "../WorkspaceViewTabs";
 
-type PreviewTabs = Pick<ApplicationPreviewWorkspaceV1, "tabs" | "activeTabId" | "activeFileTabId" | "conversationOpen" | "conversationSelected">;
+type PreviewTabs = Pick<ApplicationPreviewWorkspaceV1, "sideChatFocusRequest" | "tabs" | "activeTabId" | "activeFileTabId" | "conversationOpen" | "conversationSelected">;
 
 const actions = new Set<keyof ApplicationPreviewActionMapV1>([
   "preview.open-file", "preview.open-diff", "preview.open-artifact", "preview.open-tool", "preview.open-plugin",
@@ -27,6 +27,9 @@ export class ApplicationPreview {
   private snapshot: PreviewTabs;
   private readonly immutable = createImmutableSnapshotProjector();
   private parentThreadID?: string;
+  private readonly lastSideTab = new Map<string, string>();
+  private focusSequence = 0;
+  private sideChatFocusRequest?: PreviewTabs["sideChatFocusRequest"];
   constructor(private readonly host: { artifacts?: () => import("../../../../packages/plugin-sdk/src/ui-artifacts").ApplicationArtifactsV1; getThreads: () => readonly Thread[]; changed: () => void; closeSideChat?: (tab: WorkspaceSideChatViewTab) => void }) {
     this.snapshot = this.project(this.state, true);
   }
@@ -37,11 +40,18 @@ export class ApplicationPreview {
       const sideTabsChanged = this.state.tabs.some(tab => tab.kind === "side-chat"
         && (tab.parentThreadID === this.parentThreadID || tab.parentThreadID === parent));
       this.parentThreadID = parent;
+      this.sideChatFocusRequest = undefined;
       if (!sideTabsChanged) return this.snapshot;
       const previousTab = this.state.tabs.find(tab => tab.id === this.state.activeTabID);
-      if (previousTab?.kind === "side-chat") {
+      const returning = parent && this.lastSideTab.get(parent);
+      if (previousTab?.kind === "side-chat" && previousTab.parentThreadID !== parent) {
+        this.lastSideTab.set(previousTab.parentThreadID, previousTab.id);
         const remaining = this.state.activationHistory.findLast(id => this.state.tabs.some(tab => tab.id === id && (tab.kind !== "side-chat" || tab.parentThreadID === parent)));
         this.state = focusViewTab(this.state, remaining);
+      }
+      if (parent && returning) {
+        this.state = focusViewTab(this.state, returning);
+        this.lastSideTab.delete(parent);
       }
       this.snapshot = this.project(this.state, this.conversationOpen);
     }
@@ -59,6 +69,7 @@ export class ApplicationPreview {
   }
 
   openSideChat(tab: WorkspaceSideChatViewTab, activate = true): void {
+    if (activate) this.sideChatFocusRequest = Object.freeze({ id: ++this.focusSequence, tabId: tab.id });
     this.update(openViewTab(this.state, tab, { activate, replaceActiveNewTab: activate }));
   }
 
@@ -68,12 +79,13 @@ export class ApplicationPreview {
     this.update({ ...this.state, tabs: this.state.tabs.map(tab => tab === existing ? { ...existing, threadID } : tab) });
   }
 
-  removeSideChat(threadID: string): void {
-    this.closeTabs(this.state.tabs.flatMap(tab => tab.kind === "side-chat" && (tab.threadID === threadID || tab.parentThreadID === threadID) ? [tab.id] : []));
+  removeSideChat(threadID: string, includeChildren = false): void {
+    this.closeTabs(this.state.tabs.flatMap(tab => tab.kind === "side-chat" && (tab.threadID === threadID || (includeChildren && tab.parentThreadID === threadID)) ? [tab.id] : []));
   }
 
   private update(state: WorkspaceViewTabsState, conversationOpen = this.conversationOpen): void {
     if (state === this.state && conversationOpen === this.conversationOpen) return;
+    if (this.sideChatFocusRequest?.tabId !== state.activeTabID) this.sideChatFocusRequest = undefined;
     this.state = state;
     this.conversationOpen = conversationOpen;
     this.snapshot = this.project(state, conversationOpen);
@@ -94,13 +106,16 @@ export class ApplicationPreview {
     const previous = this.snapshot?.tabs;
     const unchanged = previous?.length === projectedTabs.length && projectedTabs.every((tab, index) => tab === previous[index]);
     return Object.freeze({ tabs: unchanged ? previous : projectedTabs,
-      activeTabId, activeFileTabId: state.activeFileTabID, conversationOpen, conversationSelected });
+      sideChatFocusRequest: this.sideChatFocusRequest, activeTabId, activeFileTabId: state.activeFileTabID, conversationOpen, conversationSelected });
   }
 
   private closeTabs(tabIds: readonly string[]): void {
     if (!tabIds.length) return;
     const closed = this.state.tabs.filter(tab => tabIds.includes(tab.id));
-    for (const tab of closed) if (tab.kind === "file") clearWorkspacePreviewScroll(tab.id);
+    for (const tab of closed) {
+      if (tab.kind === "file") clearWorkspacePreviewScroll(tab.id);
+      if (tab.kind === "side-chat" && this.lastSideTab.get(tab.parentThreadID) === tab.id) this.lastSideTab.delete(tab.parentThreadID);
+    }
     const state = closeViewTabsWhere(this.state, tab => tabIds.includes(tab.id));
     if (state.activeTabID !== undefined) {
       this.update(state);

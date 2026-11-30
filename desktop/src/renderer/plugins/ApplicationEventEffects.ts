@@ -1,6 +1,6 @@
 import type { ApplicationEnvironmentV1 } from "../../../../packages/plugin-sdk/src/ui-environment";
 import type { ServerEvent, StreamNotice, SystemNotificationParams, TurnEventNotification, UserQuestionRequest } from "../../shared/protocol";
-import { activeThreadIDForState, serverEventShouldRefreshGit, serverEventTargetsActiveContext, type AppState } from "../AppState";
+import { activeThreadIDForState, serverEventShouldRefreshGit, serverEventTargetsActiveContext, threadForTab, type AppState } from "../AppState";
 import { turnTelemetryStore } from "../TurnTelemetryStore";
 import { externalAgentActivityStore } from "../ExternalAgentActivityStore";
 import { showErrorToast, showToast } from "../Toast";
@@ -32,13 +32,13 @@ export class ApplicationEventEffects {
     if (event.kind === "notification") {
       if (event.message.method === "user-question/requested") {
         const request = (event.message.params as { request?: UserQuestionRequest } | undefined)?.request;
-        const thread = request && state.threads.find(item => item.id === request.thread_id);
+        const thread = request && threadForTab(state, request.thread_id);
         if (request && !thread?.parent_id && !thread?.ephemeral) {
           void this.notify({ title: translateCurrent("notification.questionTitle"), body: translateCurrent("notification.questionBody"), category: "question" });
         }
       } else if (event.message.method === "turn/completed") {
         const params = event.message.params as { thread_id?: string } | undefined;
-        const thread = state.threads.find(item => item.id === params?.thread_id);
+        const thread = params?.thread_id && threadForTab(state, params.thread_id);
         if (thread && !thread.parent_id && !thread.ephemeral) {
           void this.notify({ title: translateCurrent("notification.turnCompletedTitle"), body: translateCurrent("notification.turnCompletedBody"), category: "turn_completed" });
         }

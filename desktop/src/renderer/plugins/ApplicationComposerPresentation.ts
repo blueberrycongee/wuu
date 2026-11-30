@@ -1,7 +1,7 @@
 import { externalAgentActivityStatusSource } from "../ExternalAgentActivityStore";
 import type { ComposerStatusItem, ComposerStatusState } from "../../../../packages/plugin-sdk/src/index";
 import type { ApplicationComposerStatusSnapshotV1, ApplicationComposerStatusItemV1, ApplicationComposerPresentationV1, ApplicationComposerPresentationViewV1, ApplicationComposerInlineProviderV1 } from "../../../../packages/plugin-sdk/src/ui-composer-presentation";
-import { activeTodoUpdateForThread, activeTurnAcceptsSteering, activeTurnForThread, activeTurnIsAnswerReady, isThreadRunning, latestContextUsageForThread, queryTextsForThread, requestedHandoffIntentForThread, type AppState } from "../AppState";
+import { activeTodoUpdateForThread, activeTurnAcceptsSteering, activeTurnForThread, activeTurnIsAnswerReady, isThreadRunning, latestContextUsageForThread, queryTextsForThread, requestedHandoffIntentForThread, threadForTab, type AppState } from "../AppState";
 import { providerModelContextWindow } from "../RuntimeHelpers";
 import type { InitializeResult } from "../../shared/protocol";
 import { runtimeViewForConversation } from "../SessionRuntimeState";
@@ -62,7 +62,7 @@ export class ApplicationComposerPresentation {
     const owner = (ownerTabId: string) => {
       check(); const state = this.host.getState(); const tab = state.sessionTabs.find(tab => tab.id === ownerTabId && tab.kind !== "skills");
       if (!tab || tab.kind === "skills") throw new Error("Composer owner is no longer available");
-      const thread = tab.kind === "thread" ? [state.thread, state.secondaryThread, ...state.threads].find(thread => thread?.id === tab.threadID) : undefined;
+      const thread = tab.kind === "thread" ? threadForTab(state, tab.threadID) : undefined;
       return { state, tab, thread };
     };
     return Object.freeze({
@@ -84,7 +84,7 @@ export class ApplicationComposerPresentation {
           }
         }
         const state = this.host.getState();
-        const thread = threadId ? [state.thread, state.secondaryThread, ...state.threads].find(thread => thread?.id === threadId) : undefined;
+        const thread = threadId ? threadForTab(state, threadId) : undefined;
         const value = { items, todoUpdate: activeTodoUpdateForThread(thread) };
         const key = JSON.stringify(value); const previous = statusViews.get(threadId); if (previous?.key === key) return previous.value;
         const snapshot = immutable(value); statusViews.set(threadId, { key, value: snapshot }); return snapshot;
@@ -177,7 +177,7 @@ export class ApplicationComposerPresentation {
         status: "", queryHistory: [], skillRevision: "", workspaceCapabilities: { create: false, open: false } });
       this.views.set(ownerTabId, { state, key: "unavailable", heavy: [], value }); return value;
     }
-    const thread = tab.kind === "thread" ? [state.thread, state.secondaryThread, ...state.threads].find(thread => thread?.id === tab.threadID) : undefined;
+    const thread = tab.kind === "thread" ? threadForTab(state, tab.threadID) : undefined;
     const initialized = runtimeViewForConversation(state.initialized, thread, activeTurnForThread(thread));
     const turn = activeTurnForThread(thread); const running = Boolean(thread && isThreadRunning(thread));
     const ceiling = providerModelContextWindow(initialized, thread?.model_provider || initialized?.provider, thread?.model || initialized?.model)

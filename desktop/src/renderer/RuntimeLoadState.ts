@@ -282,6 +282,7 @@ export type RuntimeRestoreSnapshot = {
   initialized: InitializeResult;
   threads: Thread[];
   resumed: ThreadResumeResult[];
+  previousSideThreads?: Thread[];
 };
 
 /** Refresh the server-owned portion of an existing workbench. Drafts and
@@ -314,17 +315,21 @@ export async function loadRuntimeRestore(state: AppState): Promise<RuntimeRestor
   // Child sessions are listed under their parent, but their open tabs must
   // survive even when background history is deliberately not resumed yet.
   for (const thread of state.threads) if (available.has(thread.id) && !byID.has(thread.id)) byID.set(thread.id, thread);
-  return { projects, initialized, threads: [...byID.values()], resumed };
+  return { projects, initialized, threads: [...byID.values()], resumed, previousSideThreads: state.sideThreads };
 }
 
 export function applyRuntimeRestore(state: AppState, snapshot: RuntimeRestoreSnapshot): AppState {
   const available = new Set(snapshot.threads.map((thread) => thread.id));
-  const sessionTabs = state.sessionTabs.filter((tab) => tab.kind !== "thread" || available.has(tab.threadID));
+  const sessionTabs = state.sessionTabs.filter(tab => tab.kind !== "thread" || available.has(tab.sideParentThreadId ?? tab.threadID));
+  // A reconnect can miss side events. Keep the draft and let the visible tab resume once.
+  const previousSides = new Set(snapshot.previousSideThreads);
+
   const current = {
     ...state,
     // The snapshot includes archives; stale local archive copies must not
     // override an unarchive or deletion performed while disconnected.
     threads: state.threads.filter((thread) => !thread.archived),
+    sideThreads: state.sideThreads.filter(thread => !previousSides.has(thread)),
     thread: state.thread && available.has(state.thread.id) ? state.thread : undefined,
     secondaryThread: state.secondaryThread && available.has(state.secondaryThread.id) ? state.secondaryThread : undefined,
     sessionTabs,
