@@ -29,6 +29,7 @@ function thread(id, fields = {}) {
     workspace_kind: fields.cwd ? "scratch" : "project",
     status: status === "in_progress" ? "in_progress" : "idle",
     forked_from_id: fields.forkedFrom,
+    side_chats: fields.sideChats,
     worktree: fields.worktree ? { path: `${repo}/.wuu/worktrees/${id}` } : undefined,
     created_at: minutes(at + 5),
     updated_at: minutes(at),
@@ -47,6 +48,10 @@ const threads = [
   thread("hover-running", {
     title: "Review the changes in PR 499", turnStatus: "in_progress", at: 3,
     engine: "codex", model: "gpt-5.1-codex",
+    sideChats: [
+      { id: "side-running", title: "Inspect", status: "in_progress", answer_ready: false, updated_at: minutes(1) },
+      { id: "side-ready", title: "Reply", status: "in_progress", answer_ready: true, latest_completed_turn_id: "side-answer", updated_at: minutes(1) },
+    ],
   }),
   thread("hover-unread", {
     title: "Tighten sidebar row density", at: 125, engine: "claude", model: "claude-opus-4-5",

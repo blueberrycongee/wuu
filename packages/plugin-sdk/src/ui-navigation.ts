@@ -30,6 +30,7 @@ export interface NavigationThreadV1 {
   readonly created_at: string;
   readonly updated_at: string;
   readonly latest_completed_turn_id?: string;
+  readonly side_chats?: readonly import("./ui-conversation.js").ApplicationSideChatSummaryV1[];
   readonly turns: readonly { readonly id: string; readonly status: "in_progress" | "completed" | "failed" | "interrupted"; readonly started_at: string; readonly completed_at?: string; readonly duration_ms?: number }[];
   readonly turn_count: number;
   readonly child_agents?: readonly { readonly id: string; readonly status: string; readonly type?: string; readonly task_name?: string; readonly agent_profile?: string; readonly agent_path?: string; readonly parent_id?: string; readonly description?: string; readonly nested_count?: number; readonly nested_running_count?: number; readonly started_at?: string; readonly completed_at?: string | null; readonly pinned?: boolean; readonly archived?: boolean }[];
@@ -78,7 +79,7 @@ export interface ApplicationNavigationViewV1 {
 export interface ApplicationNavigationActionMapV1 {
   "navigation.refresh": { input: Record<string, never>; result: void };
   "navigation.load-workspace": { input: { readonly workspaceId: string }; result: void };
-  "navigation.mark-viewed": { input: { readonly threadIds: readonly string[] }; result: void };
+  "navigation.mark-viewed": { input: { readonly threadIds: readonly string[]; readonly includeSideChats?: boolean }; result: void };
   "navigation.pin-thread": { input: { readonly threadId: string; readonly pinned: boolean }; result: void };
   "navigation.archive-thread": { input: { readonly threadId: string; readonly force?: boolean }; result: { readonly ok: true } | { readonly ok: false; readonly error: string; readonly forceRetryable?: boolean } };
   "navigation.delete-thread": { input: { readonly threadId: string }; result: void };

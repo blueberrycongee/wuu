@@ -24,7 +24,17 @@ export interface ApplicationConversationTextV1 {
     getSnapshot(target: ApplicationConversationTextTargetV1): string | undefined;
     subscribe(target: ApplicationConversationTextTargetV1, listener: () => void): () => void;
 }
+export interface ApplicationSideChatSummaryV1 {
+    readonly id: string;
+    readonly title: string;
+    readonly status: ConversationThreadStatusData;
+    readonly answer_ready: boolean;
+    readonly latest_completed_turn_id?: string;
+    readonly last_turn_status?: ConversationTurnStatusData;
+    readonly updated_at: string;
+}
 type ConversationThreadData = {
+    readonly side_chats?: ReadonlyArray<ApplicationSideChatSummaryV1>;
     readonly session_locator?: SessionLocatorV1;
     readonly model_options?: Readonly<Record<string, string>>;
     readonly speed?: string;

@@ -226,9 +226,9 @@ describe("createThreadMutationActions", () => {
     expect(toastMocks.showErrorToast).toHaveBeenCalledWith("pin failed");
   });
 
-  it("shows a renamed conversation immediately and keeps the saved title", async () => {
-    const base = thread();
-    const renamed = { ...base, title: "Release notes", preview: "Release notes" };
+  it("shows a renamed conversation immediately and retains side summaries omitted from the metadata response", async () => {
+    const base = { ...thread(), side_chats: [{ id: "side", title: "", updated_at: "", status: "idle" as const, answer_ready: false }] };
+    const renamed = { ...thread(), title: "Release notes", preview: "Release notes" };
     const renameThread = vi.fn().mockResolvedValue({ thread: renamed });
     Object.defineProperty(window, "wuu", {
       configurable: true,
@@ -250,8 +250,8 @@ describe("createThreadMutationActions", () => {
     await pending;
     expect(renameThread).toHaveBeenCalledWith(base.id, "Release notes");
     expect(harness.updateCachedSidebarThread).toHaveBeenCalledWith(renamed);
-    expect(harness.getAppState().thread).toEqual(renamed);
-    expect(harness.getAppState().threads[0]).toEqual(renamed);
+    expect(harness.getAppState().thread).toEqual({ ...renamed, side_chats: base.side_chats });
+    expect(harness.getAppState().threads[0]).toEqual({ ...renamed, side_chats: base.side_chats });
   });
 
   it("restores the previous title when renaming fails", async () => {

@@ -9,6 +9,7 @@ import {
 import { SIDEBAR_SECTION_PINNED } from "./AppSidebar";
 import {
   mergeSidebarThreadSnapshots,
+  createSidebarThreadCache,
   useSidebarWorkspaceState,
   type SidebarWorkspaceStateController,
 } from "./SidebarWorkspaceState";
@@ -472,6 +473,43 @@ describe("useSidebarWorkspaceState", () => {
     expect(
       hook.get().workspaceThreadsByWorkspaceID.alpha?.map((item) => item.id).sort(),
     ).toEqual(["thread-first", "thread-second"]);
+  });
+
+  it("tracks a closed side chat in its parent workspace across answer-ready, refresh, promotion and deletion", () => {
+    const beta = project("beta");
+    const parent = thread("parent", beta.path);
+    const side = { ...thread("side", beta.path), placement: "side", parent_id: parent.id };
+    const cache = createSidebarThreadCache(() => [beta], vi.fn());
+    cache.cacheSidebarThreads([parent]);
+    const send = (method: string, params: Record<string, unknown>) => cache.syncSidebarServerEvent({
+      kind: "notification", workdir: "/other/executor", message: { method, params },
+    });
+    const rows = () => cache.getSnapshot().workspaceThreadsByWorkspaceID.beta;
+    const route = { thread_id: side.id, parent_id: parent.id, placement: "side" };
+    send("thread/started", { thread: side });
+    send("turn/started", { ...route, turn: { id: "t", status: "in_progress" } });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].side_chats?.[0]).toMatchObject({ id: "side", status: "in_progress", answer_ready: false });
+    send("item/completed", { ...route, turn_id: "t", completed_at_ms: 100, item: {
+      id: "reply", type: "agent_message", status: "completed", terminal: true, text: "answer",
+    } });
+    send("thread/updated", { thread: { ...side, title: "Renamed from another workspace" } });
+    expect(rows()[0].side_chats?.[0]).toMatchObject({ title: "Renamed from another workspace",
+      latest_completed_turn_id: "t", status: "in_progress", last_turn_status: "in_progress", answer_ready: true });
+    send("turn/completed", { ...route, turn: { id: "t", status: "completed" } });
+    send("thread/updated", { thread: parent });
+    expect(rows()[0].side_chats?.[0]).toMatchObject({ latest_completed_turn_id: "t", status: "idle" });
+    cache.cacheSidebarThreads([{ ...parent, side_chats: [] }]);
+    expect(rows()[0].side_chats).toEqual([]);
+    send("thread/started", { thread: side });
+    send("thread/deleted", route);
+    expect(rows()[0].side_chats).toEqual([]);
+    send("thread/started", { thread: side });
+    send("thread/started", { previous_parent_id: parent.id, thread: thread(side.id, beta.path) });
+    // A completion already in flight from a different runtime can arrive after promotion.
+    send("turn/completed", { ...route, turn: { id: "prior-side-turn", status: "completed" } });
+    expect(rows().find(row => row.id === parent.id)?.side_chats).toEqual([]);
+    expect(rows().some(row => row.id === side.id)).toBe(true);
   });
 
   it("keeps folded workspace session status current from background server events", async () => {

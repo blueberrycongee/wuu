@@ -124,7 +124,7 @@ func (s *Server) handleThreadDelete(req Request) error {
 	var cleanupErr error
 	for _, row := range deleted {
 		cleanupErr = errors.Join(cleanupErr, s.cleanupDeletedThread(binding, services.Artifacts, row, stateDirs[row.ID]))
-		_ = s.writeNotification(NotificationThreadDeleted, ThreadDeleteResult{ThreadID: row.ID})
+		_ = s.writeNotification(NotificationThreadDeleted, ThreadDeleteResult{ThreadID: row.ID, ParentID: sideChatParent(row), Placement: row.Placement})
 	}
 	if cleanupErr != nil {
 		return s.writeResponse(req.ID, nil, fmt.Errorf("session deleted; cleanup for %q is incomplete, retry thread/delete: %w", id, cleanupErr))

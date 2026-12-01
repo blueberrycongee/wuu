@@ -1,6 +1,7 @@
 package appserver
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -17,6 +18,101 @@ func sideChatParent(metadata session.Session) string {
 		return metadata.ParentID
 	}
 	return ""
+}
+
+// The persisted catalog defines membership. A cached conversation from before
+// a peer's promotion or deletion must never revive an old attachment.
+func (s *Server) sideChatSummaries(binding *runtime.State, rows []session.Session, includeParent func(string) bool) (map[string][]SideChatSummary, error) {
+	byParent := make(map[string][]SideChatSummary)
+	for _, row := range rows {
+		parent := sideChatParent(row)
+		if parent == "" || !includeParent(parent) || row.ArchivedAt != nil {
+			continue
+		}
+		summary := SideChatSummary{ID: row.ID, Title: row.Title, UpdatedAt: row.UpdatedAt, Status: ThreadStatusIdle,
+			LatestCompletedTurnID: row.LatestCompletedTurnID, LastTurnStatus: TurnStatus(row.LastTurnStatus)}
+		// Listing must not extend a loaded thread's cache lifetime.
+		s.mu.Lock()
+		th := s.threads[row.ID]
+		s.mu.Unlock()
+		if th != nil && th.state != nil && th.state.Sessions == binding.Sessions {
+			th.mu.Lock()
+			if th.running || summary.LastTurnStatus == "" && row.LatestCompletedTurnID == "" {
+				th.applyLiveSideChatActivityLocked(&summary)
+			}
+			th.mu.Unlock()
+		}
+		if summary.Status != ThreadStatusInProgress && row.ActiveSideTurnID != "" {
+			active, err := session.ThreadExecutionActive(s.rt.SessionDir, row.ID)
+			if err != nil {
+				return nil, err
+			}
+			if active {
+				summary.Status, summary.LastTurnStatus = ThreadStatusInProgress, TurnStatusInProgress
+				summary.AnswerReady = row.SideAnswerReady
+				if summary.AnswerReady {
+					summary.LatestCompletedTurnID = row.ActiveSideTurnID
+				}
+			}
+		}
+		byParent[parent] = append(byParent[parent], summary)
+	}
+	for _, sides := range byParent {
+		slices.SortFunc(sides, func(a, b SideChatSummary) int {
+			return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), strings.Compare(a.ID, b.ID))
+		})
+	}
+	return byParent, nil
+}
+
+func (th *threadState) applyLiveSideChatActivityLocked(summary *SideChatSummary) {
+	if th.UpdatedAt.After(summary.UpdatedAt) {
+		summary.UpdatedAt = th.UpdatedAt
+	}
+	if th.running {
+		summary.Status = ThreadStatusInProgress
+	}
+	if len(th.Turns) == 0 {
+		return
+	}
+	last := th.Turns[len(th.Turns)-1]
+	// A fresh fork contains the parent's completed turns. Only messages
+	// after the inherited prefix represent activity in this side conversation.
+	if th.InheritedThroughSeq > 0 && last.ID != th.currentTurn && len(last.Items) > 0 &&
+		!slices.ContainsFunc(last.Items, func(item ThreadItem) bool { return item.Seq == 0 || item.Seq > th.InheritedThroughSeq }) {
+		return
+	}
+	summary.LastTurnStatus = last.Status
+	summary.AnswerReady = last.Status == TurnStatusInProgress && turnIsAnswerReady(last)
+	if last.Status != TurnStatusInProgress || summary.AnswerReady {
+		summary.LatestCompletedTurnID = last.ID
+	}
+}
+
+func (s *Server) attachListedSideChats(binding *runtime.State, rows []session.Session, entries map[string]threadListEntry) error {
+	byParent, err := s.sideChatSummaries(binding, rows, func(parentID string) bool {
+		_, listed := entries[parentID]
+		return listed
+	})
+	if err != nil {
+		return err
+	}
+	for id, entry := range entries {
+		attachSideChatSummaries(&entry.thread, byParent)
+		entries[id] = entry
+	}
+	return nil
+}
+
+func attachSideChatSummaries(thread *Thread, byParent map[string][]SideChatSummary) {
+	if thread.ParentID != "" || thread.Ephemeral {
+		return
+	}
+	sides := byParent[thread.ID]
+	if sides == nil {
+		sides = []SideChatSummary{}
+	}
+	thread.SideChats = &sides
 }
 
 func ownThreadHistory(history []providers.ChatMessage, inheritedThrough int) []providers.ChatMessage {
@@ -148,6 +244,10 @@ func (s *Server) handleThreadPromote(req Request) error {
 	}
 	defer binding.Close()
 	id := strings.TrimSpace(params.ThreadID)
+	previous, _, err := binding.Sessions.Find(id)
+	if err != nil {
+		return s.writeResponse(req.ID, nil, err)
+	}
 	metadata, err := binding.Sessions.PromoteSideChat(id)
 	if err != nil {
 		return s.writeResponse(req.ID, nil, err)
@@ -164,5 +264,7 @@ func (s *Server) handleThreadPromote(req Request) error {
 	if err := s.writeResponse(req.ID, ThreadStartedNotification{Thread: thread}, nil); err != nil {
 		return err
 	}
-	return s.notifyThreadStarted(binding, thread)
+	return s.writeNotification(NotificationThreadStarted, ThreadStartedNotification{
+		Thread: s.threadWithPersistedMetadata(binding, thread), PreviousParentID: sideChatParent(previous),
+	})
 }

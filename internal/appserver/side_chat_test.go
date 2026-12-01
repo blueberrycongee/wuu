@@ -80,17 +80,42 @@ func TestAttachedChatForkListAndPromote(t *testing.T) {
 	if !slices.Equal(visible, []string{"previous prompt", "previous answer"}) {
 		t.Fatalf("inherited history: %v", visible)
 	}
-	if threads := list("roots", MethodThreadListAll, ThreadListParams{}); len(threads) != 1 || threads[0].ID != parent.ID {
-		t.Fatalf("roots: %+v", threads)
+	for _, method := range []string{MethodThreadListAll, MethodThreadList} {
+		roots := list(method, method, ThreadListParams{SummaryOnly: true})
+		if len(roots) != 1 || roots[0].ID != parent.ID || roots[0].SideChats == nil || len(*roots[0].SideChats) != 2 {
+			t.Fatalf("%s roots: %+v", method, roots)
+		}
+		for _, side := range *roots[0].SideChats {
+			if side.LatestCompletedTurnID != "" {
+				t.Fatalf("inherited context counted as side reply: %+v", side)
+			}
+		}
 	}
 	filter := map[string]any{"parent_thread_id": parent.ID, "placement": "side", "summary_only": true}
 	if threads := list("children", MethodThreadList, filter); len(threads) != 2 || threads[0].ID != child.ID || threads[1].ID != empty.ID {
 		t.Fatalf("children: %+v", threads)
 	}
+	if _, err := rt.Sessions.UpdateWorkspaceBinding(empty.ID, t.TempDir(), "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	peerOut := &lockedBuffer{}
+	peer := New(rt, peerOut)
+	t.Cleanup(peer.Close)
+	dispatchPayload(t, peer, "listed-by-parent", MethodThreadList, ThreadListParams{SummaryOnly: true})
+	workspace := remarshal[ThreadListResult](t, responseByID(t, parseOutput(t, peerOut.String()), "listed-by-parent")["result"]).Threads
+	if len(workspace) != 1 || workspace[0].SideChats == nil || len(*workspace[0].SideChats) != 2 {
+		t.Fatalf("workspace list lost side with another execution cwd: %+v", workspace)
+	}
+	dispatchPayload(t, peer, "open-side", MethodThreadResume, ThreadResumeParams{SessionID: child.ID, ResponseOnly: true})
 	dispatchPayload(t, srv, "promote", "thread/promote", map[string]string{"thread_id": child.ID})
 	response := responseByID(t, parseOutput(t, out.String()), "promote")
 	if response["error"] != nil {
 		t.Fatalf("promote: %v", response["error"])
+	}
+	events := notificationsByMethod(parseOutput(t, out.String()), NotificationThreadStarted)
+	promoted := remarshal[ThreadStartedNotification](t, events[len(events)-1]["params"])
+	if promoted.PreviousParentID != parent.ID || promoted.Thread.ID != child.ID {
+		t.Fatalf("promotion missing old parent: %+v", promoted)
 	}
 	if threads := list("after-promote", MethodThreadList, filter); len(threads) != 1 || threads[0].ID != empty.ID {
 		t.Fatalf("children after promotion: %+v", threads)
@@ -99,6 +124,86 @@ func TestAttachedChatForkListAndPromote(t *testing.T) {
 		return thread.ID == child.ID && thread.Placement == "" && thread.ParentID == "" && thread.ForkedFromID == parent.ID
 	}) {
 		t.Fatalf("roots after promotion: %+v", threads)
+	}
+	dispatchPayload(t, peer, "roots-on-peer", MethodThreadListAll, ThreadListParams{SummaryOnly: true})
+	peerRoots := remarshal[ThreadListResult](t, responseByID(t, parseOutput(t, peerOut.String()), "roots-on-peer")["result"]).Threads
+	if !slices.ContainsFunc(peerRoots, func(thread Thread) bool {
+		return thread.ID == child.ID && thread.Placement == "" && thread.ParentID == ""
+	}) {
+		t.Fatalf("stale cached attachment hid promoted conversation: %+v", peerRoots)
+	}
+	lease := acquireExternalThreadLease(t, rt.Sessions, rt.SessionDir, empty.ID)
+	if err := srv.notifyTurnStarted(srv.thread(empty.ID), TurnStartedNotification{ThreadID: empty.ID, Turn: Turn{ID: "ready", Status: TurnStatusInProgress}}); err != nil {
+		t.Fatal(err)
+	}
+	dispatchPayload(t, peer, "other-owner", MethodThreadResume, ThreadResumeParams{SessionID: parent.ID, ResponseOnly: true})
+	during := remarshal[ThreadResumeResult](t, responseByID(t, parseOutput(t, peerOut.String()), "other-owner")["result"]).Thread
+	if during.SideChats == nil || len(*during.SideChats) != 1 || (*during.SideChats)[0].Status != ThreadStatusInProgress {
+		t.Fatalf("lost external execution: %+v", during.SideChats)
+	}
+	liveSide := srv.thread(empty.ID)
+	now := time.Now().UTC()
+	liveSide.mu.Lock()
+	liveSide.running = true
+	liveSide.Turns = []Turn{{ID: "ready", Status: TurnStatusInProgress, AnswerReadyAt: &now}}
+	liveSide.mu.Unlock()
+	binding := testRuntimeState(t, rt)
+	srv.notifyOutboundBatch(binding, []outboundNotification{itemCompleted(empty.ID, "ready", ThreadItem{Type: ThreadItemAgentMessage, Status: ThreadItemStatusCompleted, Terminal: true}, now)})
+	dispatchPayload(t, peer, "ready-on-peer", MethodThreadResume, ThreadResumeParams{SessionID: parent.ID, ResponseOnly: true})
+	ready := remarshal[ThreadResumeResult](t, responseByID(t, parseOutput(t, peerOut.String()), "ready-on-peer")["result"]).Thread
+	if ready.SideChats == nil || len(*ready.SideChats) != 1 || !(*ready.SideChats)[0].AnswerReady || (*ready.SideChats)[0].LatestCompletedTurnID != "ready" {
+		t.Fatalf("lost externally ready answer: %+v", ready.SideChats)
+	}
+	liveSide.mu.Lock()
+	liveSide.running = false
+	liveSide.mu.Unlock()
+	if err := lease.Release(); err != nil {
+		t.Fatal(err)
+	}
+	dispatchPayload(t, srv, "delete-side", MethodThreadDelete, ThreadDeleteParams{ThreadID: empty.ID})
+	msg := notificationByMethod(t, parseOutput(t, out.String()), NotificationThreadDeleted)
+	deleted := remarshal[ThreadDeleteResult](t, msg["params"])
+	if deleted.ParentID != parent.ID || deleted.ThreadID != empty.ID {
+		t.Fatalf("deletion missing old parent: %+v", deleted)
+	}
+	dispatchPayload(t, srv, "resume-parent", MethodThreadResume, ThreadResumeParams{SessionID: parent.ID, ResponseOnly: true})
+	resumed := remarshal[ThreadResumeResult](t, responseByID(t, parseOutput(t, out.String()), "resume-parent")["result"])
+	if resumed.Thread.SideChats == nil || len(*resumed.Thread.SideChats) != 0 {
+		t.Fatalf("resume did not clear the last side chat: %+v", resumed.Thread)
+	}
+}
+
+func TestSideChatActivitySurvivesClosingTheThread(t *testing.T) {
+	rt := newTestRuntime(t, &fakeClient{responses: []providers.ChatResponse{{Content: "side answer"}}})
+	out := &lockedBuffer{}
+	srv := New(rt, out)
+	t.Cleanup(srv.Close)
+	dispatchPayload(t, srv, "parent", MethodThreadStart, ThreadStartParams{})
+	parent := remarshal[ThreadStartResult](t, responseByID(t, parseOutput(t, out.String()), "parent")["result"]).Thread
+	dispatchPayload(t, srv, "side", MethodThreadFork, map[string]string{"thread_id": parent.ID, "placement": "side", "anchor": "latest_completed"})
+	side := remarshal[ThreadForkResult](t, responseByID(t, parseOutput(t, out.String()), "side")["result"]).Thread
+	dispatchPayload(t, srv, "ask", MethodTurnStart, TurnStartParams{ThreadID: side.ID, Prompt: "question"})
+	messages := waitForNotificationCount(t, out, NotificationTurnCompleted, 1)
+	for _, method := range []string{NotificationTurnStarted, NotificationTurnCompleted} {
+		fields := remarshal[map[string]any](t, notificationByMethod(t, messages, method)["params"])
+		if fields["thread_id"] != side.ID || fields["parent_id"] != parent.ID || fields["placement"] != "side" {
+			t.Fatalf("unroutable %s: %v", method, fields)
+		}
+	}
+	turnID := remarshal[TurnStartResult](t, responseByID(t, messages, "ask")["result"]).Turn.ID
+	// A fresh connection with no loaded side panel must reconstruct the same
+	// activity using session metadata alone.
+	peerOut := &lockedBuffer{}
+	peer := New(rt, peerOut)
+	t.Cleanup(peer.Close)
+	dispatchPayload(t, peer, "list", MethodThreadListAll, ThreadListParams{SummaryOnly: true})
+	roots := remarshal[ThreadListResult](t, responseByID(t, parseOutput(t, peerOut.String()), "list")["result"]).Threads
+	if len(roots) != 1 || roots[0].SideChats == nil || len(*roots[0].SideChats) != 1 {
+		t.Fatalf("missing persisted side activity: %+v", roots)
+	}
+	summary := (*roots[0].SideChats)[0]
+	if summary.LatestCompletedTurnID != turnID || summary.LastTurnStatus != TurnStatusCompleted || summary.Status != ThreadStatusIdle {
+		t.Fatalf("stale side activity: %+v", summary)
 	}
 }
 

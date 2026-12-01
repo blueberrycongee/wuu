@@ -98,6 +98,33 @@
   color: var(--ink);
 }
 
+/* Reuse the session unread color without moving the tab title or chrome icon. */
+.shell-right-sidebar-toggle[data-side-activity]::after,
+.side-chat-tab-dot::before {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--info);
+}
+
+.shell-right-sidebar-toggle[data-side-activity]::after {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
+.shell-right-sidebar-toggle[data-side-activity="running"]::after {
+  background: var(--ink-soft);
+}
+
+.workspace-tool-tab-main > .side-chat-tab-dot {
+  display: grid;
+  flex: 0 0 var(--icon-size);
+  place-items: center;
+}
+
 .side-chat-picker-heading {
   margin: var(--space-5) var(--workspace-row-pad-x) var(--space-2);
   color: var(--ink-soft);
@@ -113,13 +140,6 @@
 .side-chat-picker-row .workspace-tool-menu-item {
   flex: 1;
   min-width: 0;
-  padding-block: 0;
-}
-
-.side-chat-picker-copy {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 .side-chat-picker-actions {

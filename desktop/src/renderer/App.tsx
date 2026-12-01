@@ -42,6 +42,7 @@ import {
 import { ApplicationFirstRunOnboarding } from "./ApplicationFirstRunOnboarding";
 import {
   isThreadRunning,
+  sideChatActivity,
   latestTodoUpdateForThread,
   runtimeContextKey,
   sameRuntimeContext,
@@ -1345,6 +1346,8 @@ export function App({ application, slots, shellPluginId }: {
 
   // Read state follows visible completed content, not unrelated snapshot publications.
   const viewedThread = navigationWorkspace.threads.find(thread => thread.id === activeThreadID);
+  const sideActivity = sideChatActivity(viewedThread ?? activeThread, navigationWorkspace.lastViewedTurnByThreadId);
+  const rightPanelActivity = rightPanelOpen ? undefined : sideActivity.unread ? "unread" : sideActivity.running ? "running" : undefined;
   const viewedTurnId = viewedThread?.latest_completed_turn_id;
   const viewedThreadStatus = viewedThread?.status;
   useEffect(() => {
@@ -1919,6 +1922,8 @@ export function App({ application, slots, shellPluginId }: {
           data-wuu-component="right-sidebar-toggle"
           type="button"
           aria-label={t(rightPanelOpen ? "shell.closeRightSidebar" : "shell.openRightSidebar")}
+          data-side-activity={rightPanelActivity}
+          aria-description={rightPanelActivity ? t(rightPanelActivity === "unread" ? "sideThread.unreadActivity" : "sideThread.runningActivity") : undefined}
           aria-expanded={rightPanelOpen}
           aria-pressed={rightPanelOpen}
           onClick={toggleRightPanel}

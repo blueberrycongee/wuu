@@ -25,6 +25,11 @@ func TestResourceGateRevocationAndNoPrincipalSelfClaim(t *testing.T) {
 	}
 	messages := parseOutput(t, ownerOut.String())
 	a := remarshal[ThreadStartResult](t, responseByID(t, messages, "a")["result"]).Thread.ID
+	dispatchPayload(t, owner, "side", MethodThreadFork, map[string]string{"thread_id": a, "placement": "side", "anchor": "latest_completed"})
+	side := remarshal[ThreadForkResult](t, responseByID(t, parseOutput(t, ownerOut.String()), "side")["result"]).Thread
+	if side.ParentID != a {
+		t.Fatal("side fixture failed")
+	}
 	identity, err := principal.Authenticated(principal.Identity{Kind: "user", Issuer: "fixture", Tenant: "tenant", Subject: "viewer"})
 	if err != nil {
 		t.Fatal(err)
@@ -60,13 +65,15 @@ func TestResourceGateRevocationAndNoPrincipalSelfClaim(t *testing.T) {
 	}
 	if response := call("read", MethodThreadResume, map[string]any{"session_id": a}); response["error"] != nil {
 		t.Fatalf("authorized read: %v", response)
+	} else if strings.Contains(out.String(), side.ID) {
+		t.Fatalf("resume leaked inaccessible side chat %s", side.ID)
 	}
 	response := call("list", MethodThreadListAll, map[string]any{"summary_only": true})
 	if response["error"] != nil {
 		t.Fatal(response)
 	}
 	list := remarshal[ThreadListResult](t, response["result"])
-	if len(list.Threads) != 1 || list.Threads[0].ID != a {
+	if len(list.Threads) != 1 || list.Threads[0].ID != a || list.Threads[0].SideChats == nil || len(*list.Threads[0].SideChats) != 0 {
 		t.Fatalf("list leaked metadata: %+v", list)
 	}
 	before := out.String()

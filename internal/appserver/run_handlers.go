@@ -198,7 +198,7 @@ func (s *Server) handleRunStart(ctx context.Context, req Request) error {
 		_, _ = s.failAndDetachExecutionRun(run.ID, execution.StatusInterrupted, "notification_failed", "protocol", err)
 		return errors.Join(err, persistErr)
 	}
-	if err := s.writeNotification(NotificationTurnStarted, TurnStartedNotification{ThreadID: params.ThreadID, Turn: started.turn}); err != nil {
+	if err := s.notifyTurnStarted(th, TurnStartedNotification{ThreadID: params.ThreadID, Turn: started.turn}); err != nil {
 		persistErr := s.abortStartedThreadTurnDurably(th, started, err)
 		_, _ = s.failAndDetachExecutionRun(run.ID, execution.StatusInterrupted, "notification_failed", "protocol", err)
 		return errors.Join(err, persistErr)
@@ -530,7 +530,7 @@ func (s *Server) startExecutionSchemaRetry(ctx context.Context, th *threadState,
 	if err := s.attachExecutionTurn(started.runtime.ExecutionRunID, th.ID, started.turnID, started.admittedAt); err != nil {
 		return errors.Join(err, s.abortStartedThreadTurnDurably(th, started, err))
 	}
-	if err := s.writeNotification(NotificationTurnStarted, TurnStartedNotification{ThreadID: th.ID, Turn: started.turn}); err != nil {
+	if err := s.notifyTurnStarted(th, TurnStartedNotification{ThreadID: th.ID, Turn: started.turn}); err != nil {
 		return errors.Join(err, s.abortStartedThreadTurnDurably(th, started, err))
 	}
 	launch, accepted := s.reserveBackgroundWithState(th.state, func(binding *runtime.State) {

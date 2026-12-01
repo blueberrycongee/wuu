@@ -1951,7 +1951,9 @@ type ThreadDeleteParams struct {
 }
 
 type ThreadDeleteResult struct {
-	ThreadID string `json:"thread_id"`
+	ParentID  string `json:"parent_id,omitempty"`
+	Placement string `json:"placement,omitempty"`
+	ThreadID  string `json:"thread_id"`
 }
 
 // WorkspaceStateCleanupParams is the input for the `workspace/state/cleanup`
@@ -2180,7 +2182,8 @@ type OKResult struct {
 }
 
 type ThreadStartedNotification struct {
-	Thread Thread `json:"thread"`
+	PreviousParentID string `json:"previous_parent_id,omitempty"`
+	Thread           Thread `json:"thread"`
 }
 
 type ThreadResumedNotification struct {
@@ -2212,7 +2215,16 @@ type ThreadRegenerateTitleResult struct {
 	TitleGenerationResult
 }
 
+// A present identity positively identifies the event source, even for a root
+// without placement. Older or unresolvable events omit the complete identity.
+type ThreadEventIdentity struct {
+	ParentID  string `json:"parent_id,omitempty"`
+	Placement string `json:"placement,omitempty"`
+	Ephemeral bool   `json:"ephemeral"`
+}
+
 type TurnStartedNotification struct {
+	*ThreadEventIdentity
 	ThreadID string `json:"thread_id"`
 	Turn     Turn   `json:"turn"`
 	QueueID  string `json:"queue_id,omitempty"`
@@ -2278,6 +2290,7 @@ type UserAttentionNotification struct {
 }
 
 type TurnErrorNotification struct {
+	*ThreadEventIdentity
 	UserSpaceID   string        `json:"user_space_id,omitempty"`
 	ProductDomain string        `json:"product_domain,omitempty"`
 	UserLocation  *UserLocation `json:"user_location,omitempty"`
@@ -2318,6 +2331,7 @@ type TurnUsageNotification struct {
 }
 
 type TurnCompletedNotification struct {
+	*ThreadEventIdentity
 	UserSpaceID              string        `json:"user_space_id,omitempty"`
 	ProductDomain            string        `json:"product_domain,omitempty"`
 	UserLocation             *UserLocation `json:"user_location,omitempty"`
@@ -2439,7 +2453,21 @@ type ThreadSessionControl struct {
 	Revision    int64  `json:"revision"`
 }
 
+// SideChatSummary is the presentation state of one attached conversation.
+// It never carries transcript items or inherited context.
+type SideChatSummary struct {
+	ID                    string       `json:"id"`
+	Title                 string       `json:"title"`
+	Status                ThreadStatus `json:"status"`
+	AnswerReady           bool         `json:"answer_ready"`
+	LatestCompletedTurnID string       `json:"latest_completed_turn_id,omitempty"`
+	LastTurnStatus        TurnStatus   `json:"last_turn_status,omitempty"`
+	UpdatedAt             time.Time    `json:"updated_at"`
+}
+
 type Thread struct {
+	// nil is a partial update. A present empty array clears the parent catalog.
+	SideChats            *[]SideChatSummary    `json:"side_chats,omitempty"`
 	Placement            string                `json:"placement,omitempty"`
 	InheritedThroughSeq  int                   `json:"inherited_through_seq,omitempty"`
 	RunningModelProvider string                `json:"running_model_provider,omitempty"`
@@ -2660,6 +2688,7 @@ type ItemStartedNotification struct {
 }
 
 type ItemCompletedNotification struct {
+	*ThreadEventIdentity
 	ThreadID      string     `json:"thread_id"`
 	TurnID        string     `json:"turn_id"`
 	Item          ThreadItem `json:"item"`

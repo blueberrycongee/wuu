@@ -62,7 +62,7 @@ import {
   Trash2,
   X,
 } from "./WuuIcons";
-import type { RuntimeContext, Thread } from "../shared/protocol";
+import type { RuntimeContext, SideChatSummary, Thread } from "../shared/protocol";
 import {
   formatWorkspaceFileTarget,
   parseWorkspaceFileTarget,
@@ -98,7 +98,7 @@ import { BrowserControlsProvider } from "./BrowserControlsContext";
 import { TerminalControlsProvider } from "./TerminalControlsContext";
 import { SideChatPanel } from "./SideChatPanel";
 import { ThreadContextMenu } from "./ThreadContextMenu";
-import { threadSessionTabID } from "./AppState";
+import { isSideChatPresentationRunning, isSideChatUnread, summarizeSideChat, threadSessionTabID } from "./AppState";
 import { FileSelectionProvider } from "./FileSelectionContext";
 import { WorkspaceBrowserOpenContext, type WorkspaceBrowserOpenModifiers } from "./WorkspaceBrowserOpen";
 import { showErrorToast } from "./Toast";
@@ -293,6 +293,15 @@ function WorkspacePanelContent({
       return byID;
     };
   }, [application, showSideThreads]));
+  const sideSummaries = useSyncExternalStore(application.subscribe, () => {
+    if (!showSideThreads) return undefined;
+    const view = application.getSnapshot();
+    return view.navigationWorkspace.threads.find(row => row.id === view.sideConversation.parentThreadId)?.side_chats;
+  });
+  const viewedTurns = useSyncExternalStore(application.subscribe, () =>
+    showSideThreads ? application.getSnapshot().navigationWorkspace.lastViewedTurnByThreadId : undefined);
+  const sideSummaryByID = useMemo(() => new Map((sideSummaries ?? Array.from(sideThreadByID.values(), summarizeSideChat))
+    .map(side => [side.id, side])), [sideSummaries, sideThreadByID]);
   // Detach public immutable display data before using the existing mutable leaf renderers.
   const detached = useMemo(() => new WeakMap<object, WorkspaceViewTab>(), []);
   const previewTabs = useMemo(() => preview.tabs.map(tab => {
@@ -305,9 +314,9 @@ function WorkspacePanelContent({
   }), [detached, preview.tabs]);
   const tabs = useMemo(() => hasBoundSideTabs ? previewTabs.map(tab => {
     if (tab.kind !== "side-chat" || !tab.threadID) return tab;
-    const thread = sideThreadByID.get(tab.threadID);
-    return { ...tab, title: thread?.title || thread?.preview || undefined };
-  }) : previewTabs, [previewTabs, hasBoundSideTabs, sideThreadByID]);
+    const title = sideSummaryByID.get(tab.threadID)?.title;
+    return title ? { ...tab, title } : tab;
+  }) : previewTabs, [previewTabs, hasBoundSideTabs, sideSummaryByID]);
   const terminalBusy = useSyncExternalStore(application.subscribe, () =>
     application.getSnapshot().conversationWorkspace.threads.find(thread => thread.id === preview.threadId)?.status === "in_progress");
   const running = useSyncExternalStore(application.subscribe, () => application.getSnapshot().composer.running === true);
@@ -729,9 +738,10 @@ function WorkspacePanelContent({
   }
 
   const headerTabs = useMemo(() => visibleTabs.map((tab) => {
+    const side = tab.kind === "side-chat" && tab.threadID ? sideSummaryByID.get(tab.threadID) : undefined;
     const busy = (tab.kind === "terminal" && terminalBusy) ||
       (tab.kind === "browser" && browserActivity?.state === "active") ||
-      (tab.kind === "side-chat" && Boolean(tab.threadID && sideThreadByID.get(tab.threadID)?.status === "in_progress"));
+      Boolean(side && isSideChatPresentationRunning(side));
     return {
       id: tab.id,
       title: workspaceViewTabLabel(tab),
@@ -739,7 +749,7 @@ function WorkspacePanelContent({
       kind: tab.kind,
       busy: busy || undefined,
     };
-  }), [visibleTabs, terminalBusy, browserActivity?.state, sideThreadByID, t]);
+  }), [visibleTabs, terminalBusy, browserActivity?.state, sideSummaryByID, t]);
   const headerContext = useMemo(() => ({ snapshot: immutableHeaderSnapshot({
     scope: "workspace",
     title: conversationActive ? conversationTab?.title : activeTab ? workspaceViewTabLabel(activeTab) : t("workspace.artifactsAndTools"),
@@ -903,12 +913,14 @@ function WorkspacePanelContent({
                   );
                 }
                 const active = tab.id === selectedTabID;
+                const side = tab.kind === "side-chat" && tab.threadID ? sideSummaryByID.get(tab.threadID) : undefined;
                 return (
                   <SortableWorkspaceViewTab
                     key={tab.id}
                     tab={tab}
                     active={active}
-                    busy={tab.kind === "side-chat" && Boolean(tab.threadID && sideThreadByID.get(tab.threadID)?.status === "in_progress")}
+                    busy={Boolean(side && isSideChatPresentationRunning(side))}
+                    unread={Boolean(side && isSideChatUnread(side, viewedTurns?.[side.id]))}
                     onContextMenu={tab.kind === "side-chat" && tab.threadID ? (event) => {
                       event.preventDefault();
                       setSideMenu({ x: event.clientX, y: event.clientY, threadId: tab.threadID!, tabId: tab.id });
@@ -1181,7 +1193,7 @@ function WorkspacePanelContent({
                     sideChats={sideCatalogParent ? <SideChatPicker
                       key={sideCatalogParent} application={application}
                       parentThreadId={sideCatalogParent} revision={sideCatalogRevision} tabs={tabs}
-                      liveChats={sideThreadByID} remove={removeSideChat} /> : undefined}
+                      summaries={sideSummaries} viewedTurns={viewedTurns} liveChats={sideSummaryByID} remove={removeSideChat} /> : undefined}
                   />
                   : <slots.Slot name="wuu.default-preview/workspace.view" context={pluginContext} />}
               </div>
@@ -1293,6 +1305,7 @@ function SortableWorkspaceViewTab({
   tab,
   active,
   busy,
+  unread,
   open,
   reorderable,
   onSelect,
@@ -1302,6 +1315,7 @@ function SortableWorkspaceViewTab({
   tab: WorkspaceViewTab;
   active: boolean;
   busy: boolean;
+  unread: boolean;
   open: boolean;
   reorderable: boolean;
   onSelect: () => void;
@@ -1346,13 +1360,14 @@ function SortableWorkspaceViewTab({
           {...listeners}
           role="tab"
           aria-selected={active}
+          aria-description={unread ? t("sidebarHoverCard.statusUnread") : undefined}
           aria-busy={busy || undefined}
           aria-label={label}
           tabIndex={active ? 0 : -1}
           disabled={!open}
           onClick={onSelect}
         >
-        {busy ? <LoaderCircle className="icon control-busy-icon" aria-hidden="true" /> : <WorkspaceViewTabIcon tab={tab} className="icon" />}
+        {busy ? <LoaderCircle className="icon control-busy-icon" aria-hidden="true" /> : unread ? <span className="side-chat-tab-dot" aria-hidden="true" /> : <WorkspaceViewTabIcon tab={tab} className="icon" />}
         <span>{label}</span>
       </button>
       </Tooltip>
@@ -1464,46 +1479,57 @@ function WorkspaceToolPicker({
   );
 }
 
-function SideChatPicker({ application, parentThreadId, revision, tabs, liveChats, remove }: {
+function SideChatPicker({ application, parentThreadId, revision, tabs, summaries, viewedTurns, liveChats, remove }: {
   application: ApplicationServiceV1;
   parentThreadId: string;
   revision?: number;
   tabs: WorkspaceViewTab[];
-  liveChats: ReadonlyMap<string, Thread>;
+  summaries?: readonly SideChatSummary[];
+  viewedTurns?: Readonly<Record<string, string>>;
+  liveChats: ReadonlyMap<string, SideChatSummary>;
   remove(threadId: string, promote: boolean): Promise<boolean>;
 }): JSX.Element {
   const { t } = useI18n();
-  const [saved, setSaved] = useState<readonly Thread[]>([]);
+  const [saved, setSaved] = useState<readonly SideChatSummary[]>([]);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (summaries !== undefined) return;
     const request = new AbortController();
     setFailed(false);
     void application.invoke("side.list", { parentThreadId }, { signal: request.signal }).then(result => {
-      if (!request.signal.aborted) setSaved(result.threads as readonly Thread[]);
+      if (!request.signal.aborted) setSaved(result.threads.map(row => summarizeSideChat(row as Thread)));
     }, () => { if (!request.signal.aborted) setFailed(true); });
     return () => request.abort();
-  }, [application, parentThreadId, revision, attempt]);
+  }, [application, parentThreadId, revision, attempt, summaries]);
 
+  const rows = summaries ?? saved;
   const open = (threadId?: string) => { void application.invoke("side.open", { parentThreadId, threadId }).catch(showErrorToast); };
   return <section className="workspace-tool-menu-section">
     <button className="workspace-tool-menu-item" data-wuu-component="workspace-tool" data-wuu-tool="side-chat" type="button" onClick={() => open()}>
       <span className="workspace-tool-menu-icon" aria-hidden="true"><MessageCircle className="icon" /></span>
       <span className="workspace-tool-menu-copy"><strong>{t("sideThread.new")}</strong></span>
     </button>
-    {failed && <button className="workspace-tool-menu-item" type="button" onClick={() => setAttempt(value => value + 1)}>{t("settings.errorRetry")}</button>}
-    {saved.length > 0 && <>
+    {summaries === undefined && failed && <button className="workspace-tool-menu-item" type="button" onClick={() => setAttempt(value => value + 1)}>{t("settings.errorRetry")}</button>}
+    {rows.length > 0 && <>
       <h3 className="side-chat-picker-heading">{t("sideThread.history")}</h3>
-      {saved.map(row => {
-        const live = liveChats.get(row.id);
-        const running = (live?.status ?? row.status) === "in_progress";
+      {rows.map(savedRow => {
+        const row = liveChats.get(savedRow.id) ?? savedRow;
+        const running = isSideChatPresentationRunning(row);
+        const unread = isSideChatUnread(row, viewedTurns?.[row.id]);
         const opened = tabs.some(tab => tab.kind === "side-chat" && tab.threadID === row.id);
+        const statuses = [
+          running && t("sidebarHoverCard.statusRunning"),
+          !running && row.last_turn_status === "failed" && t("sidebarHoverCard.statusFailed"),
+          unread && t("sideThread.unread"),
+          opened && t("sideThread.opened"),
+        ].filter(Boolean);
         return <div key={row.id} className="side-chat-picker-row">
           <button className="workspace-tool-menu-item" type="button" onClick={() => open(row.id)} aria-busy={running || undefined}>
             <span className="workspace-tool-menu-icon" aria-hidden="true">{running ? <LoaderCircle className="icon control-busy-icon" /> : <MessageCircle className="icon" />}</span>
-            <span className="workspace-tool-menu-copy side-chat-picker-copy">
-              <strong>{live?.title || row.title || live?.preview || row.preview || t("sideThread.title")}</strong>
-              {opened && <span>{t("sideThread.opened")}</span>}
+            <span className="workspace-tool-menu-copy">
+              <strong>{row.title || t("sideThread.title")}</strong>
+              {statuses.length > 0 && <span>{statuses.join(" · ")}</span>}
             </span>
           </button>
           <div className="side-chat-picker-actions">
@@ -1514,7 +1540,7 @@ function SideChatPicker({ application, parentThreadId, revision, tabs, liveChats
               </button>
             </Tooltip>
             <Tooltip content={t("common.delete")}>
-              <button className="icon-button" type="button" disabled={running} aria-label={t("common.delete")}
+              <button className="icon-button" type="button" disabled={row.status === "in_progress"} aria-label={t("common.delete")}
                 onClick={() => { void remove(row.id, false).then(changed => { if (changed) setSaved(rows => rows.filter(item => item.id !== row.id)); }).catch(showErrorToast); }}>
                 <Trash2 className="icon" aria-hidden="true" />
               </button>

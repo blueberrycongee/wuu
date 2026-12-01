@@ -97,8 +97,36 @@ func TestDocumentIndexUpgradeIsExplicit(t *testing.T) {
 		if _, err := store.List(1); !errors.Is(err, persistence.ErrMigrationRequired) {
 			t.Fatalf("missing index silently read: %v", err)
 		}
+		// Before side activity was indexed, terminals in the inherited prefix
+		// could pollute the receipt and the final status was not persisted.
+		if err := store.transaction(func(tx *persistence.Tx) error {
+			for _, side := range []Session{
+				{ID: "legacy-inherited", Placement: PlacementSide, InheritedThroughSeq: 4, LatestCompletedTurnID: "old"},
+				{ID: "legacy-failed", Placement: PlacementSide, InheritedThroughSeq: 1, LatestCompletedTurnID: "old"},
+			} {
+				if err := tx.Put(documentNamespace("sessions"), side.ID, side); err != nil {
+					return err
+				}
+				r := HistoryRecord{Seq: 4, Role: "meta", Content: turnTerminalContent, ClientID: "old", StopReason: "failed"}
+				if err := tx.Put(documentNamespace("session_activity"), historyDocumentKey(side.ID, r.Seq), activityDocument{SessionID: side.ID, Record: r}); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
 		if err := store.RebuildSessionIndexes(); err != nil {
 			t.Fatal(err)
+		}
+		for _, id := range []string{"legacy-inherited", "legacy-failed"} {
+			row, found, err := store.Find(id)
+			if !found || err != nil || (id == "legacy-inherited" && row.LatestCompletedTurnID != "") || (id == "legacy-failed" && row.LastTurnStatus != "failed") {
+				t.Fatalf("legacy activity: %+v, %v", row, err)
+			}
+			if _, err := store.Delete(id); err != nil {
+				t.Fatal(err)
+			}
 		}
 		listed, err := store.List(1)
 		if err != nil || len(listed) != 1 || listed[0].ID != "before-index" {

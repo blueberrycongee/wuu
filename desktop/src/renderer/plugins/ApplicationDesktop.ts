@@ -22,7 +22,7 @@ export class ApplicationDesktop {
 
   constructor(private readonly host?: {
     getPetState(): { ready: boolean; feed: CodexPetFeed };
-    jumpToThread(threadId: string): Promise<void>;
+    jumpToThread(threadId: string, parentId?: string): Promise<void>;
     submitPetText(text: string, target: ApplicationDesktopPetTargetV1): Promise<boolean>;
   }) {
     const initial = this.available("popOutInit") ? this.bridge.popOutInit() : { kind: null, threadID: null, context: null };
@@ -130,7 +130,7 @@ export class ApplicationDesktop {
   }
   private petCommand(command: CodexPetCommand): void {
     const captured = structuredClone(command);
-    if (captured.kind === "jump") { void this.host!.jumpToThread(captured.thread_id).catch(() => {}); return; }
+    if (captured.kind === "jump") { void this.host!.jumpToThread(captured.thread_id, captured.parent_id).catch(() => {}); return; }
     if (this.petPending.has(captured.id)) return;
     this.petPending.add(captured.id);
     void Promise.resolve().then(() => {

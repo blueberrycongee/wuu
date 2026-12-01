@@ -358,7 +358,7 @@ func notificationResources(params any) ([]access.Resource, error) {
 		}
 		return nil
 	}
-	if err := collect(fields, "thread_id", "main_thread_id"); err != nil {
+	if err := collect(fields, "thread_id", "main_thread_id", "parent_id", "previous_parent_id"); err != nil {
 		return nil, err
 	}
 	for _, key := range []string{"thread", "run", "activity", "question", "process"} {
@@ -370,6 +370,17 @@ func notificationResources(params any) ([]access.Resource, error) {
 			keys := []string{"thread_id", "session_id"}
 			if key == "thread" {
 				keys = []string{"id"}
+				if value, ok := nested["side_chats"]; ok {
+					var sides []map[string]json.RawMessage
+					if err := json.Unmarshal(value, &sides); err != nil {
+						return nil, errors.New("invalid side chat summaries")
+					}
+					for _, side := range sides {
+						if err := collect(side, "id"); err != nil {
+							return nil, err
+						}
+					}
+				}
 			}
 			if err := collect(nested, keys...); err != nil {
 				return nil, err
@@ -404,7 +415,23 @@ func (s *Server) filterAuthorizedResult(ctx context.Context, action string, resu
 	allowed := func(id string) bool {
 		return s.AuthorizeResource(ctx, action, access.Resource{Kind: "session", ID: id}) == nil
 	}
+	filterSideChats := func(thread Thread) Thread {
+		if thread.SideChats == nil || len(*thread.SideChats) == 0 {
+			return thread
+		}
+		filtered := make([]SideChatSummary, 0, len(*thread.SideChats))
+		for _, side := range *thread.SideChats {
+			if allowed(side.ID) {
+				filtered = append(filtered, side)
+			}
+		}
+		thread.SideChats = &filtered
+		return thread
+	}
 	switch value := result.(type) {
+	case ThreadResumeResult:
+		value.Thread = filterSideChats(value.Thread)
+		return value
 	case WorkspaceListResult:
 		allowedWorkspace := func(path string) (access.Resource, bool) {
 			resource, err := resolvedWorkspaceResource(path)
@@ -429,7 +456,7 @@ func (s *Server) filterAuthorizedResult(ctx context.Context, action string, resu
 		filtered := make([]Thread, 0, len(value.Threads))
 		for _, thread := range value.Threads {
 			if allowed(thread.ID) {
-				filtered = append(filtered, thread)
+				filtered = append(filtered, filterSideChats(thread))
 			}
 		}
 		value.Threads = filtered
@@ -518,7 +545,16 @@ func (s *Server) authorizeOutbound(ctx context.Context, value any) (any, func() 
 				envelope.Result = s.filterAuthorizedResult(checkCtx, action, envelope.Result)
 			}
 			// Replay must cover every row actually emitted, not merely the list action.
+			includeSideChats := func(thread Thread) {
+				if thread.SideChats != nil {
+					for _, side := range *thread.SideChats {
+						resources = append(resources, access.Resource{Kind: "session", ID: side.ID})
+					}
+				}
+			}
 			switch result := envelope.Result.(type) {
+			case ThreadResumeResult:
+				includeSideChats(result.Thread)
 			case WorkspaceListResult:
 				for _, workspace := range result.Workspaces {
 					resources = append(resources, access.Resource{Kind: "workspace", ID: workspace.Path})
@@ -528,6 +564,7 @@ func (s *Server) authorizeOutbound(ctx context.Context, value any) (any, func() 
 				}
 			case ThreadListResult:
 				for _, thread := range result.Threads {
+					includeSideChats(thread)
 					resources = append(resources, access.Resource{Kind: "session", ID: thread.ID})
 				}
 			case ThreadSearchResult:

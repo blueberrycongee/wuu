@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithRef } from "react";
 import {
-  isThreadExecuting,
+  isThreadPresentationRunning,
+  sideChatActivity,
   isThreadUnread,
   sidebarThreadSortTime,
   type ThreadSummary,
@@ -37,6 +38,21 @@ function persistRecentOrder(order: ThreadArrivalOrder): void {
 // late historical pages follow them without changing their existing positions.
 const ACTIVITY_RANK = { running: 0, attention: 1, history: 2 } as const;
 
+export function sidebarConversationActivity(
+  thread: ThreadSummary,
+  lastViewedTurnByThreadID: Readonly<Record<string, string>>,
+  activeID?: string,
+  pendingID?: string,
+): { running: boolean; unread: boolean } {
+  const sides = sideChatActivity(thread, lastViewedTurnByThreadID);
+  const running = isThreadPresentationRunning(thread);
+  return {
+    running: running || sides.running > 0,
+    unread: sides.unread > 0 || (!running && thread.id !== activeID && thread.id !== pendingID
+      && isThreadUnread(thread, lastViewedTurnByThreadID[thread.id])),
+  };
+}
+
 /** Preserve Recent order across activity updates, delayed catalogs, and reloads. */
 export function useSidebarConversationActivity(
   threads: ThreadSummary[],
@@ -51,9 +67,7 @@ export function useSidebarConversationActivity(
   const [arrivalOrder, setArrivalOrder] = useState(readRecentOrder);
   const reconciledArrivalOrder = useMemo(() => {
     const seeded = threads.map((thread) => {
-      const running = isThreadExecuting(thread);
-      const unread = thread.id !== activeThreadID && thread.id !== pendingThreadID
-        && isThreadUnread(thread, lastViewedTurnByThreadID[thread.id]);
+      const { running, unread } = sidebarConversationActivity(thread, lastViewedTurnByThreadID, activeThreadID, pendingThreadID);
       const startedAt = running
         ? thread.turns.findLast((turn) => turn.status === "in_progress")?.started_at
         : undefined;

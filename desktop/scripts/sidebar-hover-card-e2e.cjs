@@ -203,6 +203,9 @@ app.whenReady().then(async () => {
       assert.equal(runningCard.time, null, `${label}: running elapsed time replaces last activity time`);
       assert.ok(runningCard.facts.some((fact) => fact.text === "Codex · gpt-5.1-codex"),
         `${label}: the session's engine and model are listed`);
+      const sideCounts = await evaluate(() => [...document.querySelectorAll(".sidebar-hover-card-count")].map(node =>
+        Number(node.textContent.match(/\d+/)?.[0])));
+      assert.deepEqual(sideCounts, [2, 1, 1], `${label}: closed chats reflect independent running and answer-ready states`);
       assert.ok(runningCard.facts.some((fact) => fact.text === "wuu"), `${label}: the owning workspace is listed`);
       results.push({ label, case: "running", openDelay, ...runningCard });
       await capture(`${label}-running`);

@@ -40,6 +40,9 @@ type Session struct {
 	TitleRevision          int64             `json:"title_revision,omitempty"`
 	Summary                string            `json:"summary,omitempty"`
 	Entries                int               `json:"entries"`
+	ActiveSideTurnID       string            `json:"active_side_turn_id,omitempty"`
+	SideAnswerReady        bool              `json:"side_answer_ready,omitempty"`
+	LastTurnStatus         string            `json:"last_turn_status,omitempty"`
 	LatestCompletedTurnID  string            `json:"latest_completed_turn_id,omitempty"`
 	CWD                    string            `json:"cwd,omitempty"`
 	Source                 string            `json:"source,omitempty"`

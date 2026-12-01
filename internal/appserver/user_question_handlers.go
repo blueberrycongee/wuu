@@ -50,7 +50,15 @@ func (s *Server) bindUserQuestions() {
 				if event.Type == pluginhost.UserQuestionResolved {
 					method = NotificationUserQuestionResolved
 				}
-				_ = s.writeNotification(method, event)
+				threadID := event.ThreadID
+				if event.Request != nil {
+					threadID = event.Request.ThreadID
+					event.ThreadID = threadID
+				}
+				_ = s.writeNotification(method, struct {
+					pluginhost.UserQuestionEvent
+					*ThreadEventIdentity
+				}{event, s.thread(threadID).eventIdentity()})
 			case <-s.userQuestionStop:
 				return
 			}

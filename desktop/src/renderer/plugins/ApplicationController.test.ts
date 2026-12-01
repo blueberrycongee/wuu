@@ -1,3 +1,4 @@
+import { readThreadReadState } from "../ThreadReadState";
 import { PluginLifecycleCancellationError } from "../../shared/PluginLifecycle";
 import { scopeApplicationOnboarding } from "../../../../packages/plugin-sdk/src/ui";
 import { resetWorkspaceBrowserNavigationForTests } from "../WorkspaceBrowserNavigation";
@@ -71,6 +72,62 @@ describe("shared application state", () => {
     expect(controller.getSnapshot().drafts.sideChats?.["thread:child"]).toBeUndefined();
   });
 
+  it("persists a side reply as viewed only when its active parent's selected tab becomes visible", async () => {
+    const context = { kind: "no_project" as const, cwd: "/fixture" };
+    const thread: Thread = { id: "reads-parent", cwd: context.cwd, preview: "", model_provider: "fixture", model: "fixture",
+      created_at: "", updated_at: "", status: "idle", turns: [], side_chats: [{
+        id: "reads-side", title: "", status: "idle", updated_at: "", answer_ready: false, latest_completed_turn_id: "reply",
+      }] };
+    const child: Thread = { ...thread, id: "reads-side", placement: "side", parent_id: thread.id, latest_completed_turn_id: "reply" };
+    window.wuu = { resumeThread: vi.fn().mockResolvedValue({ thread: child }) } as unknown as WuuDesktopApi;
+    const controller = new ApplicationController({ ...initialState, activeContext: context, thread, threads: [thread],
+      activeSessionTabID: "thread:reads-parent", sessionTabs: [createThreadSessionTab(thread, context)] });
+    const tab = await controller.invoke("side.open", { parentThreadId: thread.id, threadId: child.id });
+    await controller.invoke("preview.show-conversation", {});
+    await controller.invoke("preview.set-visibility", { open: true });
+    await controller.invoke("navigation.mark-viewed", { threadIds: [thread.id] });
+    expect(controller.getState().lastViewedTurnByThreadID[child.id]).toBeUndefined();
+    await controller.invoke("preview.new-tab", {});
+    expect(controller.getState().lastViewedTurnByThreadID[child.id]).toBeUndefined();
+    await controller.invoke("preview.focus-tab", tab);
+    expect(controller.getState().lastViewedTurnByThreadID[child.id]).toBe("reply");
+    expect(readThreadReadState()[child.id]).toBe("reply");
+  });
+
+  it("overlays an authoritative global refresh on a loaded parent's navigation row", async () => {
+    const parent: Thread = { id: "catalog-parent", cwd: "/fixture", preview: "", model_provider: "", model: "",
+      status: "idle", created_at: "", updated_at: "", turns: [], side_chats: [{
+        id: "gone", title: "", status: "idle", updated_at: "", answer_ready: false,
+      }] };
+    window.wuu = { listAllThreads: async () => ({ threads: [{ ...parent, side_chats: [] }] }),
+      getSessionOrganization: async () => ({ organization: {} }) } as unknown as WuuDesktopApi;
+    const controller = new ApplicationController({ ...initialState, thread: parent, threads: [parent] });
+    await controller.invoke("navigation.refresh", {});
+    expect(controller.getSnapshot().navigationWorkspace.threads[0].side_chats).toEqual([]);
+    expect(controller.getState().thread?.side_chats).toEqual([]);
+  });
+
+  it("closes a bound side tab removed during disconnection while preserving an unsent side draft", async () => {
+    const context = { kind: "no_project" as const, cwd: "/fixture" };
+    const parent: Thread = { id: "restore-parent", cwd: context.cwd, preview: "", model_provider: "fixture", model: "fixture",
+      created_at: "", updated_at: "", status: "idle", turns: [], side_chats: [{
+        id: "removed-side", title: "", status: "idle", updated_at: "", answer_ready: false,
+      }] };
+    const child: Thread = { ...parent, id: "removed-side", placement: "side", parent_id: parent.id };
+    const freshParent = { ...parent, side_chats: [] };
+    window.wuu = { listProjects: async () => ({ projects: [], active_context: context }), initialize: async () => submissionInitialized,
+      listAllThreads: async () => ({ threads: [freshParent] }), listArchivedThreads: async () => ({ threads: [] }),
+      resumeThread: async (id: string) => ({ thread: id === parent.id ? freshParent : child }) } as unknown as WuuDesktopApi;
+    const controller = new ApplicationController({ ...initialState, activeContext: context, thread: parent, threads: [parent],
+      activeSessionTabID: "thread:restore-parent", sessionTabs: [createThreadSessionTab(parent, context)] });
+    const removed = await controller.invoke("side.open", { parentThreadId: parent.id, threadId: child.id });
+    const draft = await controller.invoke("side.open", { parentThreadId: parent.id });
+    await controller.invoke("runtime.refresh", {});
+    expect(controller.getState().thread?.side_chats).toEqual([]);
+    expect(controller.getSnapshot().previewWorkspace.tabs.some(tab => tab.id === removed.tabId)).toBe(false);
+    expect(controller.getSnapshot().previewWorkspace.tabs.some(tab => tab.id === draft.tabId)).toBe(true);
+  });
+
   it("collects selections in the current parent's open side draft until a new page is chosen", async () => {
     const context = { kind: "no_project" as const, cwd: "/fixture" };
     const thread: Thread = { id: "quote-parent", cwd: context.cwd, preview: "", model_provider: "fixture", model: "fixture", created_at: "", updated_at: "", status: "idle", turns: [] };
@@ -98,6 +155,39 @@ describe("shared application state", () => {
     await expect(controller.invoke("composer.add-response-selection", { ...parentInput, selection: {
       ...parentInput.selection, source: { ...parentInput.selection.source, thread_id: "another thread" },
     } })).rejects.toThrow();
+  });
+
+  it.each(["attached", "promoted", "deleted"] as const)("routes a captured side-chat notification when the chat is %s", async disposition => {
+    const context = { kind: "no_project" as const, cwd: "/fixture" };
+    const summary = { id: "side", title: "Review", status: "idle" as const, answer_ready: false, updated_at: "" };
+    const parent: Thread = { id: "parent", cwd: context.cwd, preview: "", model_provider: "", model: "",
+      created_at: "", updated_at: "", status: "idle", side_chats: disposition === "attached" ? [summary] : [],
+      turns: [{ id: "done", status: "completed", items_view: "full", items: [] }] };
+    const side: Thread = { ...parent, id: summary.id, placement: disposition === "attached" ? "side" : undefined,
+      parent_id: disposition === "attached" ? parent.id : undefined, side_chats: undefined };
+    const roots = disposition === "promoted" ? [parent, side] : [parent];
+    let command!: (value: CodexPetCommand) => void;
+    window.wuu = {
+      onCodexPetCommand: (listener: typeof command) => { command = listener; return vi.fn(); },
+      resolveCodexPetCommand: vi.fn(), updateCodexPetFeed: vi.fn().mockResolvedValue(undefined),
+      listAllThreads: vi.fn().mockResolvedValue({ threads: roots }), listArchivedThreads: vi.fn().mockResolvedValue({ threads: [] }),
+      listProjects: vi.fn().mockResolvedValue({ projects: [] }), resumeThread: vi.fn(async (id) => ({ thread: id === parent.id ? parent : side })),
+    } as unknown as WuuDesktopApi;
+    const controller = new ApplicationController({ ...initialState, activeContext: context, initialized: submissionInitialized,
+      threads: roots, thread: parent, activeSessionTabID: "thread:parent", sessionTabs: [createThreadSessionTab(parent, context)] });
+    const stop = controller.start();
+    try {
+      await controller.invoke("settings.open", {});
+      expect(controller.getSnapshot().settings.open).toBe(true);
+      command({ kind: "jump", thread_id: side.id, parent_id: parent.id });
+      await vi.waitFor(() => {
+        expect(window.wuu.listAllThreads).toHaveBeenCalled();
+        expect(controller.getSnapshot().settings.open).toBe(false);
+        expect(controller.getState().thread?.id).toBe(disposition === "promoted" ? side.id : parent.id);
+        if (disposition === "attached") expect(controller.getSnapshot().previewWorkspace.activeTabId).toBe("side:side");
+      });
+      if (disposition === "deleted") expect(window.wuu.resumeThread).not.toHaveBeenCalledWith(side.id);
+    } finally { stop(); }
   });
 
   it("reveals the auxiliary panel when a PiP expand docks its browser page", async () => {
@@ -1322,6 +1412,28 @@ describe("background streaming publication", () => {
     turns: [{ id: turnID, status: "in_progress", items_view: "full", items: [{ id: `${turnID}-answer`, type: "agent_message", status: "in_progress", text: "" }] }] });
   const delta = (threadID: string, turnID: string, text: string) => ({ workdir: context.cwd, kind: "notification" as const,
     message: { jsonrpc: "2.0" as const, method: "item/agentMessage/delta", params: { thread_id: threadID, turn_id: turnID, item_id: `${turnID}-answer`, delta: text } } });
+
+  it("routes a closed side chat's terminal boundary across workspaces without ingesting text deltas", async () => {
+    let emit!: Parameters<WuuDesktopApi["onServerEvent"]>[0];
+    window.wuu = { onServerEvent: (handler: typeof emit) => { emit = handler; return () => {}; } } as unknown as WuuDesktopApi;
+    const parent = thread("main", "main-turn");
+    const controller = new ApplicationController({ ...initialState, activeContext: context, thread: parent, threads: [parent] });
+    const stop = controller.start();
+    try {
+      const identity = { thread_id: "closed", parent_id: parent.id, placement: "side" };
+      const send = (method: string, params: Record<string, unknown>) => emit({
+        workdir: "/other/executor", kind: "notification", message: { method, params: { ...identity, ...params } },
+      });
+      send("turn/started", { turn: { id: "closed-turn", status: "in_progress" } });
+      send("item/agentMessage/delta", { turn_id: "closed-turn", item_id: "reply", delta: "hidden body" });
+      send("item/completed", { turn_id: "closed-turn", item: { id: "reply", type: "agent_message", status: "completed", terminal: true } });
+      expect(controller.getState().thread?.side_chats).toEqual([expect.objectContaining({
+        id: "closed", answer_ready: true, latest_completed_turn_id: "closed-turn",
+      })]);
+      expect(controller.getState().sideThreads).toEqual([]);
+      expect(streamTextStore.get(streamTextKey("closed-turn", "reply", "text"))).toBeFalsy();
+    } finally { stop(); streamTextStore.clearTurn("closed-turn"); }
+  });
 
   it("publishes background session text at reading cadence while the visible session keeps frame cadence", async () => {
     vi.useFakeTimers();

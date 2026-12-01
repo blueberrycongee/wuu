@@ -44,6 +44,9 @@ import {
   reconcileListedThreadState,
   mergeSidebarThread,
   markThreadTurnsViewed,
+  markThreadSummariesViewed,
+  sideChatActivity,
+  summarizeSideChat,
   openForkThreadAsPrimary,
   pinnedThreads,
   pinnedThreadSummaries,
@@ -2067,6 +2070,28 @@ describe("AppState unread tracking", () => {
   it("isThreadUnread returns false for an empty thread", () => {
     const thread = makeThreadWithTurns("thread-1", []);
     expect(isThreadUnread(thread, undefined)).toBe(false);
+  });
+
+  it("does not count an inherited parent answer as a reply to a newly forked side chat", () => {
+    const child = { ...makeThreadWithTurns("side", [{ id: "inherited", status: "completed" }]),
+      placement: "side" as const, parent_id: "parent", inherited_through_seq: 5, latest_completed_turn_id: "inherited" };
+    child.turns[0].items = [{ id: "answer", seq: 4, type: "agent_message", status: "completed", terminal: true }];
+    expect(summarizeSideChat(child).latest_completed_turn_id).toBeUndefined();
+    const state = { ...initialState, sideThreads: [child] };
+    expect(markThreadTurnsViewed(state, child.id)).toBe(state);
+  });
+
+  it("keeps hidden side replies unread until the side is opened or explicitly included in mark-all", () => {
+    const side = { id: "side", title: "", updated_at: "", status: "in_progress" as const,
+      answer_ready: true, latest_completed_turn_id: "answer" };
+    const busySide = { ...side, id: "busy", answer_ready: false };
+    const parent = { ...makeThreadWithTurns("parent", [{ id: "main", status: "in_progress" }]),
+      status: "in_progress" as const, side_chats: [side, busySide] };
+    const state = { ...initialState, thread: parent, threads: [parent] };
+    const [summary] = summarizeThreadsForSidebar([parent]);
+    expect(markThreadTurnsViewed(state, parent.id)).toBe(state);
+    expect(sideChatActivity(summary, {})).toEqual({ running: 1, unread: 1 });
+    expect(markThreadSummariesViewed(state, [summary]).lastViewedTurnByThreadID).toEqual({ side: "answer" });
   });
 
   it("markThreadTurnsViewed records the latest completed turn ID", () => {

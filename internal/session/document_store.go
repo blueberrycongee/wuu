@@ -150,7 +150,7 @@ func (s *documentStore) List(limit int) ([]Session, error) {
 }
 
 func (s *documentStore) ListForCWD(cwd, workspaceID string, limit int) ([]Session, error) {
-	return s.listSessions(limit, sessionListMatches(cwd, workspaceID))
+	return s.listSessions(limit, ListWorkspaceMatcher(cwd, workspaceID))
 }
 
 func (s *documentStore) listSessions(limit int, matches func(Session) bool) ([]Session, error) {
@@ -250,7 +250,7 @@ func (s *documentStore) MostRecent() (string, error) {
 }
 
 func (s *documentStore) MostRecentForCWD(cwd, workspaceID string) (string, error) {
-	matches := sessionListMatches(cwd, workspaceID)
+	matches := ListWorkspaceMatcher(cwd, workspaceID)
 	rows, err := s.listSessions(1, func(sess Session) bool { return sess.Placement != PlacementSide && matches(sess) })
 	if err != nil || len(rows) == 0 {
 		return "", err

@@ -127,6 +127,19 @@ describe("latestAgentMessageText", () => {
 });
 
 describe("deriveActiveSessionHints", () => {
+  it("shows closed side chats at the answer boundary and routes them through the parent", () => {
+    const parent = thread({ id: "parent", title: "Main", side_chats: [{
+      id: "side", title: "Review", status: "in_progress", answer_ready: true,
+      latest_completed_turn_id: "turn", updated_at: "2026-01-01T00:00:00Z",
+    }] });
+    const [hint] = deriveActiveSessionHints({ threads: [parent], lastViewedTurnByThreadID: {} });
+    expect(hint).toMatchObject({ thread_id: "side", parent_id: "parent", title: "Main · Review", status: "done" });
+    expect(hint.preview.trim()).toBeTruthy();
+    const loaded = thread({ id: "side", placement: "side", parent_id: "parent", inherited_through_seq: 3,
+      turns: [turn([{ ...agentMessage({ text: "earlier parent answer" }), seq: 3 }])] });
+    expect(deriveActiveSessionHints({ threads: [parent, loaded], lastViewedTurnByThreadID: {} })[0].preview).toBe(hint.preview);
+    expect(deriveActiveSessionHints({ threads: [parent] })).toEqual([]);
+  });
   it("filters out archived threads", () => {
     const visible = thread({
       id: "live",
@@ -196,7 +209,7 @@ describe("deriveActiveSessionHints", () => {
     const hints = deriveActiveSessionHints(
       {
         threads: [idle, running, unread, failed, review],
-        unreadThreadIDs: new Set(["unread"]),
+        lastViewedTurnByThreadID: { idle: "turn" },
         waitingThreadIDs: new Set(["review"]),
       },
       5,

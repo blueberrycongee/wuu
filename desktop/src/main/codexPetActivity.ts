@@ -15,8 +15,11 @@ type HintPatch = Pick<CodexPetHint, "status" | "attention"> & { preview?: string
 // The fields of the core notifications the pet reads; see
 // internal/appserver/protocol.go for the full shapes.
 type EventParams = {
-  thread?: { id?: string; parent_id?: string; ephemeral?: boolean };
+  thread?: { id?: string; parent_id?: string; ephemeral?: boolean; placement?: "side" };
   thread_id?: string;
+  parent_id?: string;
+  placement?: "side";
+  ephemeral?: boolean;
   turn?: { status?: string };
   content?: string;
   awaiting_auto_continuation?: boolean;
@@ -89,13 +92,18 @@ export class CodexPetActivity {
     }
     if (event.kind !== "notification") return;
     const params = (event.message.params ?? {}) as EventParams;
+    const threadID = params.thread_id ?? params.request?.thread_id;
+    if (threadID && (params.ephemeral || params.parent_id)) {
+      if (params.ephemeral || params.placement !== "side") this.backgroundThreads.add(threadID);
+      else this.backgroundThreads.delete(threadID);
+    }
     switch (event.message.method) {
       case "thread/started":
       case "thread/resumed":
       case "thread/updated": {
         const thread = params.thread;
         if (typeof thread?.id !== "string") return;
-        if (thread.parent_id || thread.ephemeral) this.backgroundThreads.add(thread.id);
+        if (thread.ephemeral || (thread.parent_id && thread.placement !== "side")) this.backgroundThreads.add(thread.id);
         else this.backgroundThreads.delete(thread.id);
         this.updateMood();
         return;
@@ -170,7 +178,7 @@ export class CodexPetActivity {
 
   private updateMood(): void {
     let mood: CodexPetMood = "idle";
-    if (this.questions.size > 0) {
+    if ([...this.questions.values()].some(question => !this.backgroundThreads.has(question.threadID))) {
       mood = "waiting";
     } else if ([...this.running].some((id) => !this.backgroundThreads.has(id))) {
       mood = "running";
