@@ -717,7 +717,9 @@ export function applySideChatChange(parent: Thread, change: SideChatChange): Thr
     ...current, ...patch, id: change.id,
   };
   if (current && (Object.keys(next) as Array<keyof SideChatSummary>).every(key => next[key] === current[key])) return parent;
-  return { ...parent, side_chats: current ? sides.map(side => side === current ? next : side) : [...sides, next] };
+  const updated = current ? sides.map(side => side === current ? next : side) : [next, ...sides];
+  updated.sort((left, right) => (Date.parse(right.updated_at) || 0) - (Date.parse(left.updated_at) || 0));
+  return { ...parent, side_chats: updated };
 }
 
 export function reduceSideChatChange(state: AppState, change: SideChatChange): AppState {

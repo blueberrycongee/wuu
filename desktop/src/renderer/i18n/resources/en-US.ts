@@ -2644,7 +2644,7 @@ export const enUS = {
   "pet.side.running": "Running",
   "pet.side.done": "New reply",
   "pet.side.failed": "Last turn failed",
-  "pet.side.needs_review": "Awaiting your answer",
+  "pet.side.needsReview": "Awaiting your answer",
   "notification.questionTitle": "Wuu",
   "notification.questionBody": "A question needs your answer",
   "i18n.missing": "Content unavailable",

@@ -2641,7 +2641,7 @@ export const zhCN = {
   "pet.side.running": "正在运行",
   "pet.side.done": "有新回复",
   "pet.side.failed": "上一轮失败",
-  "pet.side.needs_review": "待回答",
+  "pet.side.needsReview": "待回答",
   "notification.questionTitle": "Wuu",
   "notification.questionBody": "有一个问题需要你的回答",
   "i18n.missing": "内容暂不可用",

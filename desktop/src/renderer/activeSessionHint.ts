@@ -16,6 +16,13 @@ import { translateCurrent } from "./i18n";
 // latest user turn and pending blocking questions, never from
 // wording, so an answer that mentions "error" or "权限" is not mislabeled.
 
+const PET_SIDE_STATUS_KEY = {
+  running: "pet.side.running",
+  done: "pet.side.done",
+  failed: "pet.side.failed",
+  needs_review: "pet.side.needsReview",
+} as const;
+
 // Walk a thread's turns from newest to oldest, and within each turn walk its
 // items from newest to oldest, to find the latest visible assistant text.
 //
@@ -139,7 +146,7 @@ function scoreThreads(input: ActiveSessionHintInput): ScoredThread[] {
       priority,
       hintStatus,
       title,
-      preview: (message || (parent && hintStatus !== "idle" ? translateCurrent(`pet.side.${hintStatus}`) : "")).replace(/\s+/g, " ").trim(),
+      preview: (message || (parent && hintStatus !== "idle" ? translateCurrent(PET_SIDE_STATUS_KEY[hintStatus]) : "")).replace(/\s+/g, " ").trim(),
       attention,
       updatedAt,
     };
