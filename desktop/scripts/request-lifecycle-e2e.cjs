@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, BrowserWindow, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 const desktopRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(desktopRoot, "..");
 const evidence = process.env.WUU_REQUEST_LIFECYCLE_OUTPUT || path.join(desktopRoot, "out/e2e/request-lifecycle");

@@ -9,7 +9,7 @@ const http = require('node:http');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { app, ipcMain } = require('electron');
+const { app, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 const desktop = path.resolve(process.env.WUU_FOOTER_DESKTOP || path.join(__dirname, '..'));
 const font = Number(process.env.WUU_FOOTER_FONT || 15);
 const longNames = process.env.WUU_FOOTER_LONG_NAMES === '1';

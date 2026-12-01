@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(__dirname, '..');
 const output = path.resolve(process.env.WUU_STREAM_INGESTION_OUTPUT || path.join(desktop, 'out/stream-ingestion-perf'));

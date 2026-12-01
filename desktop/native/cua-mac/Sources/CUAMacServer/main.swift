@@ -3,9 +3,8 @@ import CUAMacCore
 import Foundation
 import Darwin
 
-_ = NSApplication.shared
+NSApplication.shared.setActivationPolicy(.prohibited)
 if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--agent-display" {
-    NSApplication.shared.setActivationPolicy(.prohibited)
     runAgentDisplayDaemon()
 }
 if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--native-preview-host" {
@@ -13,7 +12,6 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--native-previ
         FileHandle.standardError.write(Data("wuu-cua-mac native preview failed: invalid parent process\n".utf8))
         exit(2)
     }
-    NSApplication.shared.setActivationPolicy(.prohibited)
     let host = NativePreviewHost(parentProcessID: parentProcessID)
     host.run()
     withExtendedLifetime(host) { NSApplication.shared.run() }
@@ -28,7 +26,6 @@ if CommandLine.arguments.count >= 7, CommandLine.arguments[1] == "--native-previ
         FileHandle.standardError.write(Data("wuu-cua-mac native preview failed: invalid target identity\n".utf8))
         exit(2)
     }
-    NSApplication.shared.setActivationPolicy(.prohibited)
     let host = NativePreviewHost(parentProcessID: parentProcessID, singleSession: NativePreviewConfiguration(
         activityID: activityID,
         target: target,

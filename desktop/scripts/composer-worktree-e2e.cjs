@@ -5,6 +5,7 @@
 // A local HTTP provider answers the turn, so no account or paid inference is used.
 // Screenshots and the evidence
 // record are written to artifacts/composer-worktree/ for visual review.
+require("./e2e-quiet.cjs").requireForeground("native keyboard focus and input routing");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

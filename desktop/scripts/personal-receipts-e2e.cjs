@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const output = path.resolve(process.env.WUU_RECEIPT_E2E_OUTPUT || path.join(__dirname, "../out/personal-receipts-e2e"));
 fs.mkdirSync(output, { recursive: true });
@@ -43,7 +43,7 @@ function checkOverlay(state) {
 }
 
 app.whenReady().then(async () => {
-  win = new BrowserWindow({ width: 1100, height: 900, show: true, webPreferences: { contextIsolation: true } });
+  win = new BrowserWindow({ width: 1100, height: 900, webPreferences: { contextIsolation: true } });
   if (!process.env.WUU_PERSONAL_MCP_E2E_ONLY) {
   for (const scope of ["main", "reply"]) for (const [appearance, width, height, theme, font] of [["light-wide", 1100, 900, "light", "15"], ["dark-narrow-large", 620, 900, "dark", "20"]]) {
     const name = `${scope}-${appearance}`;

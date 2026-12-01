@@ -1,3 +1,4 @@
+require("./e2e-quiet.cjs").requireForeground("native keyboard focus and input routing");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");

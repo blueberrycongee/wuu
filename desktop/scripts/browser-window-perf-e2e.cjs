@@ -10,7 +10,7 @@ const http = require('node:http');
 const { spawn, spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { app, ipcMain, webContents, contentTracing } = require('electron');
+const { app, ipcMain, webContents, contentTracing } = require("./e2e-quiet.cjs").testElectron();
 
 const root = path.resolve(process.env.WUU_BROWSER_PERF_ROOT || path.join(__dirname, '../..'));
 const desktop = path.join(root, 'desktop');

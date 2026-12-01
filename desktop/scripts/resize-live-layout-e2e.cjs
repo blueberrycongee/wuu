@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { fileURLToPath } = require("node:url");
-const { app, BrowserWindow, ipcMain, screen } = require("electron");
+const { app, BrowserWindow, ipcMain, screen } = require("./e2e-quiet.cjs").testElectron();
 
 const desktopRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(desktopRoot, "..");
@@ -499,7 +499,7 @@ async function streamAndSubmission() {
 }
 
 app.whenReady().then(async () => {
-  win = new BrowserWindow({ width: 1380, height: 860, frame: false, show: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false, preload: path.join(__dirname, "resize-e2e-preload.cjs") } });
+  win = new BrowserWindow({ width: 1380, height: 860, frame: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false, preload: path.join(__dirname, "resize-e2e-preload.cjs") } });
   win.webContents.on("console-message", ({ level, message }) => { if (level >= 2) result.errors.push({ phase, message }); });
   win.webContents.on("render-process-gone", (_event, details) => fail(new Error(`Renderer exited: ${details.reason}`)));
   ipcMain.on("test:browser-bounds", (_event, payload) => browserBounds.push(payload.rect));

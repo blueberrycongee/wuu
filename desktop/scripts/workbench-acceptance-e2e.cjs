@@ -5,6 +5,7 @@
 // Electron window and native pointer. PNGs and layout data accompany every
 // meaningful click. No CSS substitutes, paid inference or live credentials.
 const assert = require('node:assert/strict');
+assert.equal(process.platform, 'linux', 'Workbench acceptance requires an isolated X11 display');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

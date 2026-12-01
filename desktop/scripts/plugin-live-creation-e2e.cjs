@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { pathToFileURL } = require('node:url');
-const { app } = require('electron');
+const { app } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(__dirname, '..');
 const output = path.resolve(process.env.WUU_PLUGIN_LIVE_OUTPUT || path.join(desktop, 'out/e2e/plugin-live-creation'));

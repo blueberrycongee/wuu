@@ -8,7 +8,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, BrowserWindow, protocol, ipcMain } = require("electron");
+const { app, BrowserWindow, protocol, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 const { attachComposerFiles } = require("./composer-attachment-e2e.cjs");
 
 const desktop = path.resolve(__dirname, "..");

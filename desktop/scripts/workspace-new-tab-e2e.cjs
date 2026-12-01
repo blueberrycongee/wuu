@@ -5,7 +5,7 @@ const { attachComposerFiles } = require("./composer-attachment-e2e.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow, protocol } = require("electron");
+const { app, BrowserWindow, protocol } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(__dirname, "..");
 const output = path.resolve(process.env.WUU_WORKSPACE_OUTPUT || path.join(desktop, "out/workspace-new-tab-e2e"));

@@ -23,7 +23,7 @@ if (!process.versions.electron) {
   console.log(`Personal avatar E2E passed, including full app restart. Evidence: ${output}`);
   process.exit(0);
 }
-const { app, BrowserWindow, nativeTheme, nativeImage } = require('electron');
+const { app, BrowserWindow, nativeTheme, nativeImage } = require("./e2e-quiet.cjs").testElectron();
 const fixture = process.env.WUU_AVATAR_FIXTURE, phase = process.env.WUU_AVATAR_PHASE;
 assert.ok(fixture && phase, 'Use node to run the isolated two-process harness');
 const home = path.join(fixture, 'wuu-home');

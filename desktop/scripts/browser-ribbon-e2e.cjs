@@ -1,6 +1,7 @@
 // Exercise the compact shipping ribbon and persistent native capsule over a live page.
 // Synthetic tab models complement the full native workspace acceptance.
 // WUU_RIBBON_DEV=1 exercises the same host through the shipping Vite config.
+require("./e2e-quiet.cjs").requireForeground("native focus across browser views");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");

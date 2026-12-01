@@ -2,7 +2,7 @@
 // synthetic startup via the navigation fixture, no credentials or model calls.
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 const desktop = path.resolve(__dirname, "..");
 const output = path.join(desktop, "out/e2e/settings-visual");
 fs.mkdirSync(output, { recursive: true });
@@ -17,7 +17,7 @@ const themes = process.argv.includes("--themes")
   : ["dark", "light"];
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1280, height: 820, show: true, webPreferences: {
+  const win = new BrowserWindow({ width: 1280, height: 820, webPreferences: {
     preload: path.join(__dirname, "resize-e2e-preload.cjs"), contextIsolation: true,
     nodeIntegration: false, sandbox: false, backgroundThrottling: false,
   } });

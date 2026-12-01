@@ -8,7 +8,7 @@ const http = require('node:http');
 const https = require('node:https');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(process.env.WUU_QUOTA_DESKTOP || path.join(__dirname, '..'));
 const output = path.resolve(process.env.WUU_QUOTA_OUTPUT || path.join(desktop, 'out/subscription-quota-e2e'));

@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 const desktop = path.resolve(__dirname, "..");
 fs.mkdirSync(path.join(desktop, "out"), { recursive: true });
 const temp = fs.mkdtempSync(path.join(desktop, "out/sidebar-status-e2e-"));

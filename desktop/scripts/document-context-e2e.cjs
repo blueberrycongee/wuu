@@ -1,5 +1,6 @@
 // Real Electron/main/preload/Go journey with a local synthetic provider.
 // No installed profile, external account, user credentials, or replacement preload.
+require("./e2e-quiet.cjs").requireForeground("native keyboard focus and input routing");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

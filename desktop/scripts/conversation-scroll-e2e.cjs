@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 // Run after `npm run build`. Drives the real renderer with an isolated mock
 // bridge and native input: wheel, scrollbar-free programmatic jumps, clicks
@@ -544,7 +544,7 @@ async function verifyHistoryJump(win, results) {
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
-    width: 1240, height: 820, show: process.env.WUU_E2E_HIDDEN !== "true",
+    width: 1240, height: 820,
     webPreferences: {
       preload: path.join(__dirname, "conversation-scroll-e2e-preload.cjs"),
       contextIsolation: true, sandbox: false, backgroundThrottling: false,

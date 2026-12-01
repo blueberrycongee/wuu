@@ -1,5 +1,6 @@
 // Shipping shell + scoped desktop service + real native overlay transport.
 // Backend data is synthetic; this does not require a core, account, or model.
+require("./e2e-quiet.cjs").requireForeground("native focus across browser views");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");

@@ -4,6 +4,7 @@
 // callback so this fixture never captures user screens or requires macOS TCC.
 // Failure cases: cancellation, default-first-source leaks, iframe/Agent requests,
 // navigation or ownership changes while choosing, and stale source enumeration.
+require("./e2e-quiet.cjs").requireForeground("native modal screen-source selection");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");

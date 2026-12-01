@@ -48,6 +48,10 @@ before implementation, and run `make test-policy-check` when changing tests.
   Prefer the matching E2E for a multi-step user flow. Electron scripts may require
   a built core/renderer and a display: read the script/workflow prerequisites,
   rather than testing stale output and claiming the current revision passed.
+  Local macOS Electron E2Es run quietly by default. Use `WUU_E2E_VISIBLE=1`
+  for visible debugging. Tests of native focus, input routing or window ordering
+  require `WUU_E2E_FOREGROUND=1` on a local Mac. Tell the user before taking
+  over the desktop. CI and Linux Xvfb retain their native window behavior.
 - **Plugin activation:** distinguish a local plugin trial from changes to the host
   lifecycle. Exercise the affected activation, failure, reload/disable, and cleanup
   paths. `npm --prefix desktop run test:e2e:plugin-hot-reload` covers a desktop

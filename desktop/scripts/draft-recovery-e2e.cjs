@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, BrowserWindow, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 const { attachComposerFiles } = require("./composer-attachment-e2e.cjs");
 const root = path.resolve(__dirname, "..");
 const renderer = process.env.WUU_E2E_RENDERER || path.join(root, "out/renderer/index.html");
@@ -54,7 +54,7 @@ async function click(selector, target = win) {
 }
 async function ready(target = win) { await until(() => { const input = document.querySelector("[data-main-conversation-composer] textarea"); return input && !input.disabled && !input.closest("[inert]"); }, undefined, target); }
 async function open() {
-  const target = new BrowserWindow({ width: 1200, height: 820, show: true,
+  const target = new BrowserWindow({ width: 1200, height: 820,
     ...(process.platform === "linux" ? { frame: false, autoHideMenuBar: true } : {}),
     webPreferences: { preload: path.join(__dirname, "resize-e2e-preload.cjs"), contextIsolation: true, nodeIntegration: false,
       sandbox: false, backgroundThrottling: false } });

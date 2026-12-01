@@ -38,8 +38,14 @@ paths. After installing a CLI while Wuu is running, use Settings → Agents → 
 
 Desktop packages bundle a checksum-pinned ripgrep in `Resources/tools` and append that directory to the core's `PATH`, so search tools and agent shell commands have `rg` even when the system lacks it; an `rg` already on `PATH` takes precedence. `make dev` does not download it. Run `npm --prefix desktop run build:ripgrep` once to use the bundled copy in development; otherwise the core uses `rg` from `PATH`. The `glob` and `grep` tools require ripgrep and report an error if it is unavailable.
 
-After building the desktop, `npm --prefix desktop run test:e2e:settings-overlay`
-exercises the real native Settings menu, not its hidden DOM measurement copy.
+Local macOS Electron E2Es render in the background by default. Set
+`WUU_E2E_VISIBLE=1` to watch a fixture that normally runs quietly. Tests that
+need native focus, window ordering or screen capture require
+`WUU_E2E_FOREGROUND=1` on a local Mac. CI allows these tests automatically.
+
+After building the desktop, run
+`WUU_E2E_FOREGROUND=1 npm --prefix desktop run test:e2e:settings-overlay`
+when the test can take over your desktop. It exercises the real native Settings menu, not its hidden DOM measurement copy.
 It checks visible bounds, painted pixels, hit targets, dismissal and focus,
 Settings navigation with a running conversation and draft, and recovery when a
 first-paint acknowledgement is lost. The synthetic backend needs no model or

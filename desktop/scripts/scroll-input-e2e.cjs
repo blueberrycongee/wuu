@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 // Run after npm run build. Uses the real renderer with an isolated mock bridge;
 // no provider, user settings, or existing desktop profile is accessed.

@@ -1,7 +1,8 @@
+const { testElectron, visible } = require("./e2e-quiet.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = testElectron();
 
 const desktopRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(desktopRoot, "..");
@@ -11,7 +12,6 @@ const resizeEvidence = path.join(desktopRoot, "out", "e2e", "resize");
 fs.mkdirSync(resizeEvidence, { recursive: true });
 const resizeUserData = path.join(desktopRoot, "out", "e2e", "resize-user-data");
 const disableGpu = process.env.WUU_E2E_DISABLE_GPU === "true";
-const visible = process.env.WUU_E2E_VISIBLE === "true";
 
 process.env.WUU_RESIZE_E2E_CWD = repoRoot;
 process.env.WUU_RESIZE_E2E_LOCALE = "zh-CN";

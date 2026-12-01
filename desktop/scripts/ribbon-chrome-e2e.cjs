@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 
 if (process.platform === 'linux') assert.ok(process.env.DISPLAY, 'Xvfb display required');
 const desktop = path.resolve(__dirname, '..');

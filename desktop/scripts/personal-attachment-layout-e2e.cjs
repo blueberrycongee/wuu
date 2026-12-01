@@ -78,7 +78,7 @@ async function run({ evaluate, resize, navigate, capture }) {
 module.exports = { run };
 // Electron keeps its bootstrap as require.main when loading a CommonJS entry.
 if (require.main === module || (process.versions.electron && path.resolve(process.argv[1] || '') === __filename)) {
-  const { app, BrowserWindow } = require('electron');
+  const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
   fs.mkdirSync(output, { recursive: true });
   app.setPath('userData', fs.mkdtempSync(path.join(output, 'profile-')));
   app.whenReady().then(async () => {

@@ -3,6 +3,8 @@
 // WUU_E2E_VISIBLE=true shows the fixture window. WUU_E2E_OUTPUT selects artifacts.
 // Pass --side-chat to run the attached conversation journey alone.
 // CI may select WUU_FILE_SELECTION_SHARD=1/2 or 2/2; absent runs all variants.
+const { requireForeground, visible } = require("./e2e-quiet.cjs");
+requireForeground("native keyboard focus and input routing");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -52,7 +54,7 @@ async function run() {
   for (const variant of variants) {
     phase = `${variant.name}: startup`;
     win = new BrowserWindow({
-      width: variant.width, height: variant.height, show: process.env.WUU_E2E_VISIBLE === "true",
+      width: variant.width, height: variant.height, show: visible,
       webPreferences: { preload: path.join(__dirname, "file-selection-e2e-preload.cjs"),
         contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false,
         partition: `selection-${variant.name}-${Date.now()}` },

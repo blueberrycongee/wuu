@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
-const { app, BrowserWindow, nativeImage } = require("electron");
+const { app, BrowserWindow, nativeImage } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(__dirname, "..");
 const output = process.env.WUU_IMAGE_LAYOUT_OUTPUT || path.join(desktop, "out/image-layout-e2e");
@@ -134,7 +134,7 @@ app.whenReady().then(async () => {
       const fixture = path.join(output, "threads.json");
       fs.writeFileSync(fixture, JSON.stringify(threads(url, kind, count)));
       process.env.WUU_IMAGE_LAYOUT_FIXTURE = fixture;
-      win = new BrowserWindow({ width, height: 820, show: process.env.WUU_E2E_HIDDEN !== "true", webPreferences: {
+      win = new BrowserWindow({ width, height: 820, webPreferences: {
         preload: path.join(__dirname, "image-layout-e2e-preload.cjs"), contextIsolation: true, sandbox: false, backgroundThrottling: false,
       } });
       win.setContentSize(width, 820);

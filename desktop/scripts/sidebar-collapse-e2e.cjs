@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(__dirname, "..");
 const output = path.join(desktop, "out");
@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
       build: { outDir: path.join(temp, "renderer") },
     });
     win = new BrowserWindow({
-      width: 1050, height: 850, show: true,
+      width: 1050, height: 850,
       webPreferences: { backgroundThrottling: false },
     });
     await win.loadURL("about:blank");

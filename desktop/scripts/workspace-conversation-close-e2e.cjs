@@ -7,7 +7,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { app, ipcMain } = require('electron');
+const { app, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(__dirname, '..');
 const output = path.resolve(process.env.WUU_CLOSE_OUTPUT || path.join(desktop, 'out/e2e/workspace-conversation-close'));

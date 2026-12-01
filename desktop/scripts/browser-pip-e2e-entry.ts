@@ -1,4 +1,5 @@
 // Runs the production browser host and PiP with isolated, synthetic pages.
+import { requireForeground } from "./e2e-quiet.cjs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -14,6 +15,8 @@ import { createObservationPiPFactory } from "../src/main/browserPiPWindow";
 import { ObservationCoordinator } from "../src/main/cuaActivityWindows";
 import { BrowserHostCoordinator, defaultBrowserHostDeps, type BrowserHostWindowHandle, type BrowserViewHandle } from "../src/main/browserHostWindows";
 import type { WindowRegistry } from "../src/main/windowRegistry";
+
+requireForeground("native window ordering and composed screen capture");
 
 const artifacts = process.env.WUU_BROWSER_PIP_E2E_ARTIFACTS ?? "/tmp/wuu-browser-cursor-e2e";
 const profile = mkdtempSync(join(tmpdir(), "wuu-browser-cursor-"));
@@ -453,6 +456,7 @@ app.whenReady().then(async () => {
   await capture(main, "pip-auto-dismissed.png");
   // Reopening is a foreground user action; the preview deliberately waits
   // when its parent has lost focus during the real-time dismissal check.
+  if (process.platform === "darwin") app.focus({ steal: true });
   main.focus();
   await waitFor("host focused for reopen", () => main.isFocused());
   coordinator.showForThread(activity.thread_id);

@@ -1,14 +1,15 @@
+const { testElectron, visible } = require("./e2e-quiet.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = testElectron();
 const root = path.resolve(__dirname, "..");
 const output = path.resolve(process.env.WUU_SIDEBAR_TOGGLE_OUTPUT || path.join(root, "../.tmp/sidebar-main-toggle/verified"));
 fs.mkdirSync(output, { recursive: true });
 app.setPath("userData", fs.mkdtempSync(path.join(output, "profile-")));
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1200, height: 820, show: process.env.WUU_E2E_VISIBLE === "true", titleBarStyle: "hiddenInset", webPreferences: {
+  const win = new BrowserWindow({ width: 1200, height: 820, show: visible, titleBarStyle: "hiddenInset", webPreferences: {
     preload: path.join(__dirname, "resize-e2e-preload.cjs"), contextIsolation: true, sandbox: false, backgroundThrottling: false,
   } });
   win.webContents.debugger.attach("1.3");

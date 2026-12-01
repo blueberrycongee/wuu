@@ -1,6 +1,6 @@
 // Render the actual panel with synthetic in-memory data. No product preload,
 // account configuration, credentials, host execution or network access is used.
-const { app, BrowserWindow, session } = require("electron");
+const { app, BrowserWindow, session } = require("./e2e-quiet.cjs").testElectron();
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");

@@ -1,5 +1,6 @@
 // Real product/main/preload/core, disposable data, and current navigation routes.
 // Run only through wuu-e2e --core; no private renderer state or CSS mutation.
+require("./e2e-quiet.cjs").requireForeground("native keyboard focus and input routing");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

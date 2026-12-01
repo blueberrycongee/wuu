@@ -16,8 +16,7 @@
 // a visual gate; the audit records measurements, and only overflow, renderer
 // errors and failed journeys fail the run.
 //
-// WUU_E2E_HIDDEN=true renders without showing, focusing or accepting input on any
-// window, so a run on a developer's own desktop never steals focus.
+// Local macOS runs are quiet by default. WUU_E2E_VISIBLE=1 shows the tour.
 // WUU_TOUR_ONLY=home,settings selects stops by substring; WUU_TOUR_MATRIX=light
 // or light:14.5:1280,dark:20:720 overrides the appearances.
 const assert = require('node:assert/strict');
@@ -27,7 +26,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow } = require('electron');
+const { app } = require("./e2e-quiet.cjs").testElectron();
 
 const corpusMode = process.env.WUU_TOUR_CORPUS === '1';
 const desktop = path.resolve(__dirname, '..');
@@ -50,13 +49,6 @@ process.env.WUU_SAFE_MODE = '0';
 process.env.WUU_DESKTOP_DISABLE_DEV_CACHE_CLEANUP = '1';
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Ada Lovelace';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'ada@example.test';
-
-if (process.env.WUU_E2E_HIDDEN === 'true') {
-  app.dock?.hide();
-  const quiet = function () { this.setOpacity(0); this.setIgnoreMouseEvents(true); this.showInactive(); };
-  for (const method of ['show', 'focus', 'moveTop']) BrowserWindow.prototype[method] = quiet;
-  app.focus = () => {};
-}
 
 const only = process.env.WUU_TOUR_ONLY ? process.env.WUU_TOUR_ONLY.split(',') : null;
 const matrix = (process.env.WUU_TOUR_MATRIX
@@ -261,6 +253,10 @@ async function reset(win) {
       const visible = label => [...document.querySelectorAll('button')].find(element => name(element) === label && element.getBoundingClientRect().width > 0);
       const back = visible('返回应用');
       if (back) { back.click(); return 'settings'; }
+      if (document.querySelector('[data-ribbon-id="catalog"][aria-current="page"]')) {
+        visible('对话').click();
+        return 'catalog';
+      }
       const close = visible('关闭右侧栏');
       if (close) { close.click(); return 'panel'; }
       return 'clean';
@@ -374,8 +370,6 @@ async function openTool(win, label) {
 
 // ---- stops -------------------------------------------------------------------
 const settingsPage = name => async win => {
-  await clickLabel(win, '账户菜单');
-  await delay(350);
   await clickLabel(win, '设置');
   await delay(1000);
   await clickLabel(win, name);
@@ -413,7 +407,7 @@ const stops = [
   { id: 'menu-plus', narrow: false, run: async win => { await openThread(win, '请把设置页'); await clickLabel(win, '更多操作'); await delay(450); } },
   { id: 'menu-permission', narrow: false, run: async win => { await openThread(win, '请把设置页'); await clickLabel(win, '权限模式', true); await delay(450); } },
   { id: 'menu-runtime', narrow: false, run: async win => { await openThread(win, '请把设置页'); await clickLabel(win, 'tour', true); await delay(550); } },
-  { id: 'menu-account', narrow: false, run: async win => { await clickLabel(win, '账户菜单'); await delay(450); } },
+  { id: 'settings-home', narrow: false, run: async win => { await clickLabel(win, '设置'); await delay(450); } },
   { id: 'search', narrow: false, run: async win => { await clickLabel(win, '搜索对话'); await delay(650); } },
   { id: 'panel-tools', run: async win => {
     await openThread(win, '修复 formatDuration');
@@ -426,8 +420,15 @@ const stops = [
   } },
   { id: 'panel-files', run: async win => { await openTool(win, '文件'); await delay(1400); } },
   { id: 'panel-review', run: async win => { await openTool(win, '审查'); await delay(2000); } },
-  { id: 'plugins', run: async win => { await clickLabel(win, '插件'); await delay(1400); } },
-  ...[['settings-models', '模型服务'], ['settings-agents', '外部 Agent'], ['settings-mcp', 'MCP 服务器'], ['settings-appearance', '外观'], ['settings-general', '常规'], ['settings-usage', '用量'], ['settings-archive', '归档']]
+  { id: 'plugins', run: async win => { await clickLabel(win, '拓展'); await delay(1400); } },
+  { id: 'settings-agents', run: async win => {
+    await settingsPage('模型与服务')(win);
+    await clickLabel(win, '添加连接');
+    const engine = '[data-testid="settings-connection-catalog-engine-codex"]';
+    await waitFor(win, selector => document.querySelector(selector), engine);
+    await evaluate(win, selector => document.querySelector(selector).scrollIntoView({ block: 'center' }), engine);
+  } },
+  ...[['settings-models', '模型与服务'], ['settings-mcp', 'MCP 服务器'], ['settings-appearance', '外观'], ['settings-general', '常规'], ['settings-usage', '用量'], ['settings-archive', '归档']]
     .map(([id, label]) => ({ id, run: settingsPage(label) })),
 ];
 
@@ -445,12 +446,10 @@ async function runJourneys(win) {
 
   await openThread(win, '这两种方案我该怎么选');
   await draft(win, '草稿：先别发送');
-  await clickLabel(win, '账户菜单');
-  await delay(300);
   await clickLabel(win, '设置');
   await delay(900);
-  await clickLabel(win, '返回应用');
-  await delay(900);
+  await key(win, 'Escape');
+  await waitFor(win, () => !document.querySelector('.settings-nav'));
   journey('A draft survives opening Settings and returning', (await composerValue(win)) === '草稿：先别发送');
   await openThread(win, '修复 formatDuration');
   journey('Another conversation keeps its own, empty, draft', (await composerValue(win)) === '');
@@ -459,9 +458,10 @@ async function runJourneys(win) {
   await draft(win, '');
 
   await openThread(win, '修复 formatDuration');
-  await clickLabel(win, '插件');
-  await delay(900);
-  await openThread(win, '修复 formatDuration');
+  await clickLabel(win, '拓展');
+  await waitFor(win, () => document.querySelector('.skills-catalog'));
+  await clickLabel(win, '对话');
+  await waitFor(win, () => document.querySelector('.thread-row.active .thread-row-main'));
   const selected = await evaluate(win, () => [...document.querySelectorAll('.thread-row.active .thread-row-main')].map(row => row.textContent).join('|'));
   journey('The selected row is restored after visiting Plugins', selected.includes('修复 formatDuration'), selected);
 
@@ -487,13 +487,37 @@ async function runJourneys(win) {
     await send(win, '[long] 给我一篇长文');
   }
   await openThread(win, '长文');
-  const findScroller = 'const s = [...document.querySelectorAll("div")].find(e => e.scrollHeight > e.clientHeight + 400 && getComputedStyle(e).overflowY !== "visible" && e.getBoundingClientRect().width > 400);';
-  const position = await evaluate(win, `() => { ${findScroller} if (s) s.scrollTop = Math.floor((s.scrollHeight - s.clientHeight) / 2); return s ? Math.round(s.scrollTop) : -1; }`);
-  await delay(400);
+  const viewport = '.conversation-pane > .scroll-region';
+  const wheel = await evaluate(win, selector => {
+    const region = document.querySelector(selector);
+    const rect = region.getBoundingClientRect();
+    const middle = (region.scrollHeight - region.clientHeight) / 2;
+    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2), deltaY: Math.round(region.scrollTop - middle) };
+  }, viewport);
+  win.webContents.sendInputEvent({ type: 'mouseWheel', ...wheel, deltaX: 0, canScroll: true });
+  await waitFor(win, selector => {
+    const region = document.querySelector(selector);
+    return region.scrollTop > 0 && region.scrollTop < region.scrollHeight - region.clientHeight - 60;
+  }, viewport);
+  await settle(win);
+  // A native wheel animates across multiple frames before its reading anchor settles.
+  const readingPosition = async selector => {
+    const region = document.querySelector(selector);
+    let previous = region.scrollTop;
+    let stableFrames = 0;
+    for (let frame = 0; frame < 120; frame++) {
+      await new Promise(requestAnimationFrame);
+      stableFrames = region.scrollTop === previous ? stableFrames + 1 : 0;
+      previous = region.scrollTop;
+      if (stableFrames === 8) return Math.round(previous);
+    }
+    throw new Error('The conversation kept scrolling');
+  };
+  const position = await evaluate(win, readingPosition, viewport);
   await openThread(win, '修复 formatDuration');
   await openThread(win, '长文');
-  await delay(600);
-  const restored = await evaluate(win, `() => { ${findScroller} return s ? Math.round(s.scrollTop) : -1; }`);
+  await settle(win);
+  const restored = await evaluate(win, readingPosition, viewport);
   journey('A long conversation keeps its reading position across a thread switch', position > 0 && Math.abs(restored - position) < 60, `${position} -> ${restored}`);
   await reset(win);
 }

@@ -9,7 +9,7 @@ if (!process.versions.electron) {
   const result = require('node:child_process').spawnSync(require('electron'), [__filename], { stdio: 'inherit', timeout: 60000 });
   process.exit(result.status ?? 1);
 }
-const { app, BrowserWindow, session } = require('electron');
+const { app, BrowserWindow, session } = require("./e2e-quiet.cjs").testElectron();
 const output = path.resolve(process.env.WUU_TASK_SCROLL_OUTPUT || path.join(__dirname, '../out/personal-task-scroll'));
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wuu-task-scroll-'));
 app.setPath('userData', profile);
@@ -48,7 +48,7 @@ async function capture(name) {
 }
 app.whenReady().then(async () => {
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !['file:', 'data:', 'devtools:'].some(prefix => details.url.startsWith(prefix)) }));
-  win = new BrowserWindow({ width: 1100, height: 900, show: true, webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+  win = new BrowserWindow({ width: 1100, height: 900, webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false } });
   for (const scene of [
     { id: 'light', width: 1100, height: 800, query: {} },
     { id: 'dark-large-short', width: 680, height: 540, query: { theme: 'dark', font: '20' } },

@@ -5,7 +5,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, BrowserWindow, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 const { spawn, execFileSync } = require("node:child_process");
 const readline = require("node:readline");
 
@@ -68,7 +68,7 @@ async function click(selector) {
 
 app.whenReady().then(async () => {
   await initializeHost();
-  win = new BrowserWindow({ width: 1180, height: 800, show: true, webPreferences: { contextIsolation: true, preload:path.join(__dirname,"personal-scoped-e2e-preload.cjs") } });
+  win = new BrowserWindow({ width: 1180, height: 800, webPreferences: { contextIsolation: true, preload:path.join(__dirname,"personal-scoped-e2e-preload.cjs") } });
   win.webContents.on("console-message", (_event, _level, message) => console.log("renderer:", message));
   await win.loadFile(path.resolve(__dirname, "../out/personal-fixture/index.html"), { query: { genui: "1" } });
   await until(() => document.querySelector('[data-wuu-component="generated-ui"] input'));

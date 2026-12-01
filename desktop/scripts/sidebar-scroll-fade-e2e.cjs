@@ -1,6 +1,7 @@
 // Real product renderer and Chromium scroll timelines with synthetic IPC data.
 // Run after building: electron scripts/sidebar-scroll-fade-e2e.cjs
 // WUU_RECENT_ORDER_E2E=1 runs only the Recent arrival/order regression.
+require("./e2e-quiet.cjs").requireForeground("native keyboard focus and input routing");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");

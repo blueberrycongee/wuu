@@ -21,9 +21,9 @@ if (!process.versions.electron) {
     } finally { vite.kill(); }
   })().catch(error => { console.error(error); process.exitCode = 1; vite.kill(); });
 } else {
-  const { app, BrowserWindow } = require('electron');
+  const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
   app.whenReady().then(async () => {
-    const win = new BrowserWindow({ width: 1180, height: 780, webPreferences: { sandbox: true }, show: true });
+    const win = new BrowserWindow({ width: 1180, height: 780, webPreferences: { sandbox: true } });
     const errors = [];
     win.webContents.on('console-message', (_event, level, message) => { if (level >= 3) errors.push(message); });
     const evaluate = source => win.webContents.executeJavaScript(source, true);

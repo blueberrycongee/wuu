@@ -1,5 +1,6 @@
 // Run after electron-vite build and building desktop/build/bin/wuu-core.
 // Uses real renderer/preload/main/pool, a sealed synthetic peer and real Go core.
+import { testElectron } from "./e2e-quiet.cjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +11,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import electron from 'electron';
-const { app } = electron;
+const { app } = testElectron(electron);
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.resolve(process.env.WUU_REMOTE_SESSION_OUTPUT || path.join(desktop, 'out/e2e/remote-session'));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'wuu-remote-session-'));

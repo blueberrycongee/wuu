@@ -5,6 +5,7 @@
 // Release-configured apps must initialize the updater. Ad-hoc apps must report
 // unsupported; their dependency loading is checked, not update availability.
 // Add --artifact-only to verify the archive without launching the application.
+const { quiet } = require("./e2e-quiet.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -196,6 +197,7 @@ async function main() {
   await new Promise(resolve => reservation.close(resolve));
   // Do not inherit development entrypoints, module search paths, or credentials.
   const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: home, USER: process.env.USER || "smoke", TMPDIR: scratch, SHELL: "/bin/sh", LANG: "en_US.UTF-8", WUU_HOME: path.join(home, ".wuu"), CODEX_HOME: path.join(home, ".codex"), XDG_CONFIG_HOME: path.join(home, ".config"), XDG_CACHE_HOME: path.join(home, ".cache") };
+  if (quiet) env.WUU_E2E_QUIET = "1";
   const child = spawn(path.join(copy, "Contents/MacOS", executable), [`--user-data-dir=${path.join(home, "profile")}`, "--remote-debugging-address=127.0.0.1", `--remote-debugging-port=${port}`], { cwd: home, env, stdio: ["ignore", "pipe", "pipe"] });
   let log = "";
   child.stdout.on("data", data => { log += data; });

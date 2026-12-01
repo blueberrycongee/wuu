@@ -1,5 +1,6 @@
 // Shipping shell, preload and Go core; disposable browser profile and local pages.
 // Run with the current Wuu Dev host on macOS. No provider inference is used.
+require("./e2e-quiet.cjs").requireForeground("native window ordering and composed screen capture");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");

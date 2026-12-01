@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(__dirname, "..");
 const output = process.env.WUU_TITLEBAR_OUTPUT || path.join(desktop, "out/titlebar-rename-e2e");
@@ -50,7 +50,7 @@ async function measure(state) {
   await capture(state);
 }
 app.whenReady().then(async () => {
-  win = new BrowserWindow({ width: 1180, height: 820, show: true, webPreferences: {
+  win = new BrowserWindow({ width: 1180, height: 820, webPreferences: {
     preload: path.join(__dirname, "resize-e2e-preload.cjs"), contextIsolation: true,
     nodeIntegration: false, sandbox: false, backgroundThrottling: false,
   } });

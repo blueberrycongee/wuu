@@ -1,3 +1,4 @@
+import { quietWindowsInstalled } from "./e2eQuietWindows.cjs";
 import { encodePluginRuntimeResponse } from "./pluginRuntimeIPC";
 import { DictationService } from "./dictation";
 import { spawn as spawnDictationHelper } from "node:child_process";
@@ -268,6 +269,8 @@ import {
   loadMainWindowBounds,
   saveMainWindowBounds,
 } from "./windowState";
+const quietE2E = quietWindowsInstalled(app);
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEV_CACHE_CLEANUP_THRESHOLD_BYTES = 512 * 1024 * 1024;
 const DEV_CACHE_DIRECTORIES = ["Cache", "Code Cache", "GPUCache", "DawnCache"];
@@ -1363,6 +1366,7 @@ function createPopOutWindow(params: PopOutWindowParams): BrowserWindow {
   const win = new BrowserWindow({
     width: winWidth,
     height: winHeight,
+    show: !quietE2E,
     x,
     y,
     ...windowFrameOptions(),
@@ -1380,6 +1384,7 @@ function createPopOutWindow(params: PopOutWindowParams): BrowserWindow {
     },
   });
   const windowID = win.webContents.id;
+  if (quietE2E) win.showInactive();
   registerThemedChromeWindow(win);
 
   windowRegistry.registerWindow(win, "popped-out", {
@@ -1493,7 +1498,7 @@ function createWindow(options: { inactive?: boolean } = {}): void {
   const windowOptions: BrowserWindowConstructorOptions = {
     width,
     height,
-    show: !options.inactive,
+    show: !options.inactive && !quietE2E,
     resizable: onboardingComplete,
     ...windowFrameOptions(onboardingComplete ? WORKBENCH_TITLEBAR_HEIGHT : DEFAULT_TITLEBAR_HEIGHT),
     backgroundColor: windowBackgroundColor(),
@@ -1541,7 +1546,7 @@ function createWindow(options: { inactive?: boolean } = {}): void {
   windowRegistry.attachResizeHandlers(win, (phase) => {
     handleNativeWindowResizePhase(phase, win);
   });
-  if (options.inactive) win.once("ready-to-show", () => win.showInactive());
+  if (options.inactive || quietE2E) win.once("ready-to-show", () => win.showInactive());
   win.on("close", () => {
     // Last-write-wins: cancel any pending debounce and persist synchronously
     // before the window is destroyed.

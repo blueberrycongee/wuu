@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 const desktop = path.resolve(__dirname, "..");
 const output = path.join(desktop, "out/e2e/settings-navigation");
 fs.mkdirSync(output, { recursive: true });
@@ -10,7 +10,7 @@ app.setPath("userData", fs.mkdtempSync(path.join(output, "profile-")));
 process.env.WUU_RENDERER_E2E_EXTENSION = path.join(__dirname, "settings-navigation-fixture.cjs");
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1180, height: 820, show: true, webPreferences: {
+  const win = new BrowserWindow({ width: 1180, height: 820, webPreferences: {
     preload: path.join(__dirname, "resize-e2e-preload.cjs"), contextIsolation: true,
     nodeIntegration: false, sandbox: false, backgroundThrottling: false,
   } });

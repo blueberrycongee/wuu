@@ -1,10 +1,11 @@
+const { visible, testElectron } = require("./e2e-quiet.cjs");
 const { createHash } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const browserPreview = process.argv.includes("--browser-preview");
 const streamingOnly = process.argv.includes("--streaming-only");
-const { app, BrowserWindow, ipcMain } = browserPreview ? {} : require("electron");
+const { app, BrowserWindow, ipcMain } = browserPreview ? {} : testElectron();
 
 // npx electron-vite build && npx electron scripts/response-selection-e2e.cjs
 const desktop = path.resolve(__dirname, "..");
@@ -476,7 +477,7 @@ async function streamingCoverage() {
 }
 
 async function run() {
-  win = new BrowserWindow({ width: 1200, height: 820, show: process.env.WUU_E2E_VISIBLE === "true", webPreferences: { preload: path.join(__dirname, "response-selection-e2e-preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false } });
+  win = new BrowserWindow({ width: 1200, height: 820, show: visible, webPreferences: { preload: path.join(__dirname, "response-selection-e2e-preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false } });
   win.setContentSize(1200, 820);
   win.webContents.debugger.attach("1.3");
   win.webContents.on("console-message", ({ level, message }) => { if (level >= 3) report.errors.push(message); });

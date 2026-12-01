@@ -1,7 +1,8 @@
+const { testElectron, visible } = require("./e2e-quiet.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = testElectron();
 
 const desktop = path.resolve(__dirname, "..");
 const evidence = path.resolve(desktop, "../artifacts/session-tail-space");
@@ -53,7 +54,7 @@ const geometry = win => evaluate(win, () => {
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
-    width: 1200, height: 820, show: process.env.WUU_E2E_VISIBLE === "true",
+    width: 1200, height: 820, show: visible,
     webPreferences: { preload: path.join(__dirname, "streaming-e2e-preload.cjs"), contextIsolation: true, sandbox: false, backgroundThrottling: false },
   });
   win.webContents.on("console-message", (_event, level, message) => { if (level >= 2) console.error(message); });
