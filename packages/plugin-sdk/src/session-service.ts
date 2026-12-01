@@ -528,6 +528,9 @@ export interface SessionDomainSession {
   readonly "forked_from_turn_id"?: string;
   readonly "id": string;
   readonly "instructions"?: string;
+  readonly "active_side_turn_id"?: string;
+  readonly "side_answer_ready"?: boolean;
+  readonly "last_turn_status"?: string;
   readonly "latest_completed_turn_id"?: string;
   readonly "model"?: string;
   readonly "model_options"?: Readonly<Record<string, string>> | null;
@@ -789,6 +792,7 @@ export interface SessionDomainMethods {
   "ReadHistoryPage": { args: readonly [id: string, startSeq: number, limit: number]; values: readonly [SessionDomainHistoryPage]; };
   /** Bounded active transcript read: current retractions apply even to an older snapshot/cursor.
    * Unsupported providers must reject this distinct operation, never substitute physical history. */
+  "SetSideChatTurnActivity": { args: readonly [id: string, turnID: string, ready: boolean]; values: readonly []; };
   "PromoteSideChat": { args: readonly [id: string]; values: readonly [SessionDomainSession]; };
   "DeleteWithSideChats": { args: readonly [id: string, children: readonly string[], onlyIfArchived: boolean]; values: readonly [readonly SessionDomainSession[]]; };
   "ReadActiveHistoryQuery": { args: readonly [query: SessionDomainHistoryReadQuery]; values: readonly [SessionDomainHistoryPage]; };
@@ -945,6 +949,7 @@ const sessionDomainArity = {
   "PutSessionLaunch": [1, 1],
   "ReadControl": [1, 2],
   "ReadHistoryPage": [3, 1],
+  "SetSideChatTurnActivity": [3, 0],
   "PromoteSideChat": [1, 1],
   "DeleteWithSideChats": [3, 1],
   "ReadActiveHistoryQuery": [1, 1],

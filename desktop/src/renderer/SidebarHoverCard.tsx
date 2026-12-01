@@ -12,8 +12,7 @@
 import { Children, createContext, Fragment, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import type { DesktopProject } from "../shared/protocol";
 import {
-  isThreadExecuting,
-  isThreadUnread,
+  sideChatActivity,
   threadBelongsToWorkspace,
   type ThreadSummary,
 } from "./AppState";
@@ -21,6 +20,7 @@ import { engineLabel } from "./EngineDisplay";
 import { EngineIcon } from "./EngineIcons";
 import { type HoverRevealLayerProps, useRetainHoverOwner } from "./HoverReveal";
 import { useI18n } from "./i18n";
+import { sidebarConversationActivity } from "./SidebarConversationActivity";
 import { LiveDuration } from "./TurnProgress";
 import { formatRelativeTime } from "./TurnViewHelpers";
 import { UILayerPortal } from "./ui/layers/UILayerHost";
@@ -151,20 +151,21 @@ function SessionCounts({ sessions, facts }: {
   sessions: readonly ThreadSummary[];
   facts: SidebarHoverFacts;
 }): JSX.Element {
+  const activity = sessions.filter(thread => !thread.archived)
+    .map(thread => sidebarConversationActivity(thread, facts.lastViewedTurnByThreadID, facts.activeThreadID));
+  return <ActivityCounts count={activity.length} running={activity.filter(row => row.running).length} unread={activity.filter(row => row.unread).length} />;
+}
+
+function ActivityCounts({ count, running, unread, sideChats }: {
+  count: number; running: number; unread: number; sideChats?: boolean;
+}): JSX.Element {
   const { t, formatNumber } = useI18n();
-  const live = sessions.filter((thread) => !thread.archived);
-  const running = live.filter(isThreadExecuting).length;
-  const unread = live.filter((thread) =>
-    thread.id !== facts.activeThreadID &&
-    !isThreadExecuting(thread) &&
-    isThreadUnread(thread, facts.lastViewedTurnByThreadID[thread.id]),
-  ).length;
-  const parts = [t(live.length === 1 ? "sidebarHoverCard.sessionOne" : "sidebarHoverCard.sessions", {
-    count: formatNumber(live.length),
-  })];
-  if (unread > 0) parts.push(t("sidebarHoverCard.unread", { count: formatNumber(unread) }));
-  if (running > 0) parts.push(t("sidebarHoverCard.running", { count: formatNumber(running) }));
-  // Wrap between counts, never inside one.
+  const countKey = sideChats
+    ? (count === 1 ? "sidebarHoverCard.sideChatOne" : "sidebarHoverCard.sideChats")
+    : (count === 1 ? "sidebarHoverCard.sessionOne" : "sidebarHoverCard.sessions");
+  const parts = [t(countKey, { count: formatNumber(count) })];
+  if (running) parts.push(t("sidebarHoverCard.running", { count: formatNumber(running) }));
+  if (unread) parts.push(t("sidebarHoverCard.unread", { count: formatNumber(unread) }));
   return <>{parts.map((part, index) => (
     <span key={index} className="sidebar-hover-card-count">{index > 0 ? ` · ${part}` : part}</span>
   ))}</>;
@@ -175,6 +176,7 @@ export function ThreadHoverCardContent({
   title,
   running,
   unread,
+  lastViewedTurnByThreadID,
   onRename,
 }: {
   thread: ThreadSummary;
@@ -182,6 +184,7 @@ export function ThreadHoverCardContent({
   // The row's own indicator state, so the card never disagrees with the dot.
   running: boolean;
   unread: boolean;
+  lastViewedTurnByThreadID: Readonly<Record<string, string>>;
   onRename?: (thread: ThreadSummary, title: string) => void;
 }): JSX.Element {
   const { t } = useI18n();
@@ -302,6 +305,9 @@ export function ThreadHoverCardContent({
         ) : null}
       </div>
       <HoverCardFacts>
+        {thread.side_chats?.length ? <HoverCardFact icon={<MessageSquare />}>
+          <ActivityCounts sideChats count={thread.side_chats.length} {...sideChatActivity(thread, lastViewedTurnByThreadID)} />
+        </HoverCardFact> : null}
         {workspace ? <HoverCardFact icon={<Folder />}>{workspace.name}</HoverCardFact> : null}
         {thread.worktree?.path ? (
           <HoverCardFact icon={<GitBranch />}>{t("sidebarHoverCard.worktree")}</HoverCardFact>

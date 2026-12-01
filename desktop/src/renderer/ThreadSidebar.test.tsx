@@ -859,6 +859,67 @@ describe("WorkspaceGroup remove workspace", () => {
     expect(relocated).toEqual(["project-1"]);
   });
 
+  it("retains an overflow thread during the recently-read grace period when only its side chat is marked read", () => {
+    const project = makeWorkspace("project-1", "wuu", "/repo/wuu");
+    const makeThread = (index: number, sideChats?: Thread["side_chats"]): Thread => ({
+      id: `thread-${index}`,
+      cwd: project.path,
+      workspace_id: project.id,
+      title: `Conversation ${index}`,
+      preview: `Conversation ${index}`,
+      model_provider: "fixture",
+      model: "fixture",
+      status: "idle",
+      created_at: `2026-01-01T00:0${index}:00Z`,
+      updated_at: `2026-01-01T00:0${index}:00Z`,
+      latest_completed_turn_id: `main-turn-${index}`,
+      turns: [],
+      side_chats: sideChats,
+    });
+    const threads = summarizeThreadsForSidebar([
+      makeThread(6),
+      makeThread(5),
+      makeThread(4),
+      makeThread(3),
+      makeThread(2),
+      makeThread(1, [{
+        id: "side-1",
+        title: "Side",
+        status: "idle",
+        answer_ready: false,
+        latest_completed_turn_id: "side-turn-1",
+        updated_at: "2026-01-01T00:07:00Z",
+      }]),
+    ]);
+    const baseRead: Record<string, string> = {
+      "thread-6": "main-turn-6",
+      "thread-5": "main-turn-5",
+      "thread-4": "main-turn-4",
+      "thread-3": "main-turn-3",
+      "thread-2": "main-turn-2",
+      "thread-1": "main-turn-1",
+    };
+    const renderGroup = (lastViewedTurnByThreadID: Record<string, string>) => {
+      act(() => {
+        if (!root) root = createRoot(container);
+        root.render(
+          <WorkspaceGroup
+            {...baseProps}
+            project={project}
+            expandedSidebarSectionIDs={new Set([project.id])}
+            threadsByWorkspaceID={{ [project.id]: threads }}
+            lastViewedTurnByThreadID={lastViewedTurnByThreadID}
+          />,
+        );
+      });
+    };
+
+    renderGroup(baseRead);
+    expect(container.textContent).toContain("Conversation 1");
+    renderGroup({ ...baseRead, "side-1": "side-turn-1" });
+    expect(container.textContent).toContain("Conversation 1");
+  });
+
 });
 
 describe("WorkspaceGroup missing workspace", () => {

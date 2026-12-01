@@ -62,7 +62,11 @@ func insertHistoryDocument(tx *persistence.Tx, id string, seq int, record Histor
 		if err != nil {
 			return err
 		}
-		sess.LatestCompletedTurnID = record.ClientID
+		if sess.Placement != PlacementSide || seq > sess.InheritedThroughSeq {
+			sess.LatestCompletedTurnID = record.ClientID
+			sess.LastTurnStatus = record.StopReason
+			sess.ActiveSideTurnID, sess.SideAnswerReady = "", false
+		}
 		if err := putSessionDocument(tx, sess); err != nil {
 			return err
 		}
@@ -222,7 +226,8 @@ func (s *documentStore) RewriteHistoryRecords(id string, records []HistoryRecord
 		if err := tx.Delete(documentNamespace("session_history_retractions"), id); err != nil {
 			return err
 		}
-		sess.LatestCompletedTurnID = ""
+		sess.LatestCompletedTurnID, sess.LastTurnStatus = "", ""
+		sess.ActiveSideTurnID, sess.SideAnswerReady = "", false
 		if err := putSessionDocument(tx, sess); err != nil {
 			return err
 		}

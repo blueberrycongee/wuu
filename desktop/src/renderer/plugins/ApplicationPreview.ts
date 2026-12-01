@@ -86,6 +86,20 @@ export class ApplicationPreview {
     this.update({ ...this.state, tabs: this.state.tabs.map(tab => tab === existing ? { ...existing, threadID } : tab) });
   }
 
+  /** A reconnect may miss deletion/promotion. Limit cleanup to bound tabs that
+   * existed at request time; draft tabs and newly opened tabs belong to the user. */
+  captureSideChatRestore(): (parents: readonly Thread[]) => void {
+    const before = new Set(this.state.tabs);
+    return parents => {
+      const byID = new Map(parents.map(parent => [parent.id, parent]));
+      this.closeTabs(this.state.tabs.flatMap(tab => {
+        if (tab.kind !== "side-chat" || !tab.threadID || !before.has(tab)) return [];
+        const parent = byID.get(tab.parentThreadID);
+        return !parent || parent.side_chats && !parent.side_chats.some(side => side.id === tab.threadID) ? [tab.id] : [];
+      }));
+    };
+  }
+
   removeSideChat(threadID: string, includeChildren = false): void {
     this.closeTabs(this.state.tabs.flatMap(tab => tab.kind === "side-chat" && (tab.threadID === threadID || (includeChildren && tab.parentThreadID === threadID)) ? [tab.id] : []));
   }

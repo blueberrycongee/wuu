@@ -209,6 +209,7 @@ type PanelFixtureProps = {
   globalized: boolean;
   legacyPreview?: boolean;
   conversationTab?: { title: string; active: boolean; onSelect: () => void };
+  sideSummaries?: import("../shared/protocol").Thread["side_chats"];
   sideThreadContent?: React.ReactNode;
   sideThreadRunning?: boolean;
   // Globalize-sheet phase from App's phase machine; drives the data-sheet
@@ -244,8 +245,8 @@ function WorkspaceRightPanel(props: PanelFixtureProps): JSX.Element {
       activeContext: props.activeContext, workspaceContext: props.workspaceContext, threadId: props.terminalThread?.id,
       fileRefreshKey: props.fileRefreshKey, browserActivity: props.browserActivity, browserDockTarget: props.browserDockTarget },
     conversationWorkspace: { threads: props.terminalThread ? [props.terminalThread] : [], activePane: "primary" },
-    navigationWorkspace: { threads: [] },
-    sideConversation: { turns: [], commands: [], contextChatPending: [] },
+    navigationWorkspace: { threads: props.sideSummaries ? [{ id: "parent", side_chats: props.sideSummaries }] : [], lastViewedTurnByThreadId: {} },
+    sideConversation: { parentThreadId: props.sideSummaries ? "parent" : undefined, turns: [], commands: [], contextChatPending: [] },
   };
   const selection = { enabled: false, interactionOwnerKey: "draft:one", comments: [] };
   const application = {
@@ -292,6 +293,22 @@ function baseProps(): Parameters<typeof WorkspaceRightPanel>[0] {
 vi.mock("./WorkspacePdfPreview", () => ({ WorkspacePdfPreview: () => <div>PDF preview</div> }));
 
 describe("WorkspaceRightPanel", () => {
+  it("shows a closed side chat in history and an unread tab as soon as its answer is ready", async () => {
+    const side = { id: "side", title: "Investigate ordering", status: "in_progress" as const, answer_ready: true,
+      latest_completed_turn_id: "reply", last_turn_status: "completed" as const, updated_at: "2026-12-01T00:00:00Z" };
+    const props = { ...baseProps(), sideSummaries: [side] };
+    mount(<WorkspaceRightPanel {...props} />);
+    expect(container!.querySelector(".side-chat-picker-row .workspace-tool-menu-copy")?.textContent).toContain(side.title);
+    expect(container!.querySelector(".side-chat-picker-row [aria-busy=true]")).toBeNull();
+    await act(async () => root!.render(<WorkspaceRightPanel {...props} tabs={[
+      { kind: "side-chat", id: "side-tab", parentThreadID: "parent", threadID: "side" }, { kind: "new", id: "tools" }
+    ]} activeTabID="tools" />));
+    const tab = container!.querySelector('[data-wuu-tab-kind="side-chat"] [role="tab"]');
+    expect(tab?.getAttribute("aria-label")).toBe(side.title);
+    expect(tab?.getAttribute("aria-description")).toBeTruthy();
+    expect(tab?.getAttribute("aria-busy")).toBeNull();
+  });
+
   it("omits a failed rail contribution while retaining diagnostics and healthy controls", async () => {
     const host = new PluginHost({ react: React });
     const slots = createUIComposition(host);

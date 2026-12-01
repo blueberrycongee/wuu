@@ -15,9 +15,9 @@ export function DefaultPreviewSurface({ application, slots, context, signal }: U
         if (!signal.aborted) showApplicationActionError(error);
       });
     };
-    report(layout.open);
+    report(layout.open && !layout.covered);
     return () => report(false);
-  }, [application, signal, layout.open]);
+  }, [application, signal, layout.open, layout.covered]);
   return <WorkspaceRightPanel {...layout}
     application={application} slots={slots} />;
 }

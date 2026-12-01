@@ -74,6 +74,7 @@ const sidebarWorkspaces: DesktopProject[] = [
 ];
 
 interface RenderOptions {
+  onMarkThreadsViewed?: (threads: readonly ThreadSummary[]) => void;
   onFocusWorkspace?: (id: string) => void;
   workbenchController?: WorkbenchController;
   expandedSidebarSectionIDs?: Set<string>;
@@ -144,7 +145,7 @@ function SidebarHarness({ options }: { options: RenderOptions }): JSX.Element {
       sectionOrder={sectionOrder}
       onStartNewThread={onStartNewThread}
       onOpenSkillsTab={() => {}}
-      onMarkThreadsViewed={() => {}}
+      onMarkThreadsViewed={options.onMarkThreadsViewed ?? (() => {})}
       unreadViewOpen={unreadViewOpen}
       onToggleUnreadView={() => {
         unreadViewOpen = !unreadViewOpen;
@@ -378,6 +379,21 @@ describe("AppSidebar layout", () => {
     renderSidebar({ ...options, onFocusWorkspace: () => {} });
     expect(selected()).toHaveLength(1);
     expect(selected()[0].classList.contains('project-row')).toBe(true);
+  });
+
+  it("keeps a hidden side reply actionable while its active parent runs", async () => {
+    const updated = "2026-12-01T00:00:00Z";
+    const parent: ThreadSummary = { id: "parent", title: "Active", status: "in_progress",
+      cwd: "/repo/wuu", workspace_id: "project-1", created_at: updated, updated_at: updated,
+      turns: [], turn_count: 0, preview: "", model: "test", model_provider: "test",
+      side_chats: [{ id: "side", title: "Aside", status: "idle", answer_ready: false,
+        latest_completed_turn_id: "reply", last_turn_status: "completed", updated_at: updated }] };
+    const mark = vi.fn();
+    await act(async () => renderSidebar({ activeThreadID: parent.id, workspaceThreadsByWorkspaceID: { "project-1": [parent] }, onMarkThreadsViewed: mark }));
+    await act(async () => container.querySelector<HTMLButtonElement>(".sidebar-notifications-button")!.click());
+    expect(container.querySelectorAll(".sidebar-unread-view .thread-row-title")).toHaveLength(1);
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-attention-action="mark-read"]')!.click());
+    expect(mark).toHaveBeenCalledWith([parent]);
   });
 
   it("orders running and unread conversations at the top of Recent", () => {

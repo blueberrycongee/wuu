@@ -439,6 +439,7 @@ func (c *legacySessionConversion) finish() error {
 	for id, sess := range c.sessions {
 		if terminal, ok := c.terminal[id]; ok {
 			sess.LatestCompletedTurnID = terminal.ClientID
+			sess.LastTurnStatus = terminal.StopReason
 		}
 		if err := c.put("sessions", id, sess); err != nil {
 			return err

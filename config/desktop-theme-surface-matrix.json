@@ -700,7 +700,7 @@
     {
       "name": "unanchored:side-thread.css",
       "synthetic": true,
-      "rows": 7
+      "rows": 9
     },
     {
       "name": "unanchored:sidebar.css",
@@ -1823,6 +1823,8 @@
     {"anchor":"unanchored:settings.css","state":"hover","file":"settings.css","selector":".settings-theme-card:hover .settings-theme-preview","prop":"border-color","variable":"--hairline-strong","status":"bridged","tokens":["--wuu-color-border-strong"]},
     {"anchor":"unanchored:settings.css","state":"hover","file":"settings.css","selector":".settings-usage-trend-day:hover i","prop":"background","variable":"--settings-heatmap-level-4","status":"unbridged","tokens":[]},
     {"anchor":"unanchored:settings.css","state":"hover","file":"settings.css","selector":"button.settings-engine-expand:hover","prop":"background","variable":"--ink-overlay-6","status":"bridged","tokens":["--wuu-color-text"]},
+    {"anchor":"unanchored:side-thread.css","state":"default","file":"side-thread.css","selector":".shell-right-sidebar-toggle[data-side-activity]::after, .side-chat-tab-dot::before","prop":"background","variable":"--info","status":"bridged","tokens":["--wuu-color-info"]},
+    {"anchor":"unanchored:side-thread.css","state":"default","file":"side-thread.css","selector":".shell-right-sidebar-toggle[data-side-activity=\"running\"]::after","prop":"background","variable":"--ink-soft","status":"bridged","tokens":["--wuu-color-text-muted"]},
     {"anchor":"unanchored:side-thread.css","state":"default","file":"side-thread.css","selector":".side-chat-inherited-toggle","prop":"color","variable":"--ink-soft","status":"bridged","tokens":["--wuu-color-text-muted"]},
     {"anchor":"unanchored:side-thread.css","state":"default","file":"side-thread.css","selector":".side-chat-picker-heading","prop":"color","variable":"--ink-soft","status":"bridged","tokens":["--wuu-color-text-muted"]},
     {"anchor":"unanchored:side-thread.css","state":"default","file":"side-thread.css","selector":".side-thread-panel","prop":"background","variable":"--paper","status":"bridged","tokens":["--wuu-color-canvas"]},

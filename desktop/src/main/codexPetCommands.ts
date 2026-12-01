@@ -41,8 +41,8 @@ export class CodexPetCommandRelay {
     return this.target !== undefined;
   }
 
-  jump(threadID: string): void {
-    this.enqueue(randomUUID(), { kind: "jump", thread_id: threadID });
+  jump(threadID: string, parentID?: string): void {
+    this.enqueue(randomUUID(), { kind: "jump", thread_id: threadID, ...(parentID && { parent_id: parentID }) });
   }
 
   submit(text: string, target: CodexPetSubmitTarget): Promise<CodexPetSubmitResult> {

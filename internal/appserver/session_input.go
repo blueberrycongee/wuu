@@ -217,7 +217,7 @@ func (s *Server) startSubmittedSessionTurn(ctx context.Context, th *threadState,
 		return startedThreadTurn{}, false, errors.Join(errServerClosed, s.abortStartedThreadTurnDurably(th, started, errServerClosed))
 	}
 	defer launch.Cancel()
-	if err := s.writeNotification(NotificationTurnStarted, TurnStartedNotification{ThreadID: th.ID, Turn: started.turn}); err != nil {
+	if err := s.notifyTurnStarted(th, TurnStartedNotification{ThreadID: th.ID, Turn: started.turn}); err != nil {
 		return startedThreadTurn{}, false, errors.Join(err, s.abortStartedThreadTurnDurably(th, started, err))
 	}
 	launch.Commit()

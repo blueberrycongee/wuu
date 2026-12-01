@@ -336,6 +336,7 @@ var sessionDomainArity = {
   "PutSessionLaunch": [1, 1],
   "ReadControl": [1, 2],
   "ReadHistoryPage": [3, 1],
+  "SetSideChatTurnActivity": [3, 0],
   "PromoteSideChat": [1, 1],
   "DeleteWithSideChats": [3, 1],
   "ReadActiveHistoryQuery": [1, 1],

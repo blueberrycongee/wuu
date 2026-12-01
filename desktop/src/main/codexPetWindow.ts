@@ -1220,7 +1220,7 @@ ${resizeHandles}
 export type CodexPetWindowOptions = {
   onClose: () => void;
   // Opens a bubble row's conversation in the main window.
-  onJump: (threadID: string) => void;
+  onJump: (threadID: string, parentID?: string) => void;
   // Sends text to Wuu as a reply or as a new conversation.
   onSubmit: (text: string, target: CodexPetSubmitTarget) => Promise<CodexPetSubmitResult>;
   onShowApp: () => void;
@@ -1508,11 +1508,11 @@ export class CodexPetWindowManager {
         case "menu":
           this.popupMenu(win);
           return;
-        case "jump":
-          if (this.hints.some((hint) => hint.thread_id === parsed.thread_id)) {
-            this.options.onJump(parsed.thread_id);
-          }
+        case "jump": {
+          const hint = this.hints.find(row => row.thread_id === parsed.thread_id);
+          if (hint) this.options.onJump(hint.thread_id, hint.parent_id);
           return;
+        }
         case "dismiss":
           this.dismiss(parsed.thread_id);
           return;
@@ -1570,7 +1570,7 @@ export class CodexPetWindowManager {
     for (const hint of this.hints) {
       template.push({
         label: mainTranslate("openConversation", { title: hint.title || mainTranslate("conversation") }),
-        click: () => this.options.onJump(hint.thread_id),
+        click: () => this.options.onJump(hint.thread_id, hint.parent_id),
       });
     }
     template.push(

@@ -1,3 +1,4 @@
+import { sidebarConversationActivity } from "./SidebarConversationActivity";
 import { Tooltip } from "./Tooltip";
 import { hostSupports } from "./HostCapabilities";
 import { SidebarActivityIndicator } from "./SidebarActivityIndicator";
@@ -23,9 +24,7 @@ import { SESSION_FOLDER_DRAG_MIME, useSessionOrganizationActions } from "./Sessi
 import { baseThreadTitle, threadShowsForkMarker } from "./ThreadTitles";
 import { revealInFileManagerLabel } from "./platform";
 import {
-  isThreadExecuting,
   isThreadRunning,
-  isThreadUnread,
   threadBelongsToWorkspace,
   type ThreadSummary,
 } from "./AppState";
@@ -248,17 +247,9 @@ export function WorkspaceGroup({
     setArrivalOrder({ ...reconciledArrivalOrder, ids: next });
     persistThreadOrder(project.id, next);
   }
-  const workspaceHasUnread = workspaceThreads.some((thread) =>
-    workspaceThreadUnread(
-      thread,
-      activeThreadID,
-      pendingThreadID,
-      lastViewedTurnByThreadID,
-    ),
-  );
-  const workspaceHasRunning = pendingConversations.length > 0 || workspaceThreads.some((thread) =>
-    isThreadExecuting(thread),
-  );
+  const activity = workspaceThreads.map(thread => sidebarConversationActivity(thread, lastViewedTurnByThreadID, activeThreadID, pendingThreadID));
+  const workspaceHasUnread = activity.some(row => row.unread);
+  const workspaceHasRunning = pendingConversations.length > 0 || activity.some(row => row.running);
   return (
     <div
       className={`project-group${isMissing ? " project-group-missing" : ""}`}
@@ -450,20 +441,28 @@ function ThreadList({
 }): JSX.Element {
   const { t } = useI18n();
   const [recentlyRead, setRecentlyRead] = useState<Map<string, number>>(() => new Map());
-  const previousReadState = useRef(new Map<string, { unread: boolean; viewedTurnID?: string }>());
+  const previousReadState = useRef(new Map<string, { unread: boolean; viewed: Record<string, string> }>());
   const listRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const nextReadState = new Map(threads.map((thread) => [thread.id, {
-      unread: isThreadUnread(thread, lastViewedTurnByThreadID[thread.id]),
-      viewedTurnID: lastViewedTurnByThreadID[thread.id],
-    }]));
+    const nextReadState = new Map(threads.map((thread) => {
+      const viewed: Record<string, string> = {};
+      if (lastViewedTurnByThreadID[thread.id]) viewed[thread.id] = lastViewedTurnByThreadID[thread.id];
+      for (const side of thread.side_chats ?? []) {
+        if (lastViewedTurnByThreadID[side.id]) viewed[side.id] = lastViewedTurnByThreadID[side.id];
+      }
+      return [thread.id, {
+        unread: sidebarConversationActivity(thread, lastViewedTurnByThreadID).unread,
+        viewed,
+      }];
+    }));
     const newlyReadIDs = threads.filter((thread) => {
       const previous = previousReadState.current.get(thread.id);
       const next = nextReadState.get(thread.id)!;
       // A running turn can suppress unread status without the user reading it.
       // Only an actual read-receipt change starts the grace period.
-      return previous?.unread && !next.unread && next.viewedTurnID &&
-        next.viewedTurnID !== previous.viewedTurnID;
+      return previous?.unread && !next.unread && Object.entries(next.viewed).some(
+        ([id, turnID]) => turnID && previous.viewed[id] !== turnID,
+      );
     }).map((thread) => thread.id);
     previousReadState.current = nextReadState;
     const now = Date.now();
@@ -588,50 +587,10 @@ function limitedWorkspaceThreads(
 ): ThreadSummary[] {
   const visibleIDs = new Set(threads.slice(0, Math.max(0, visibleCount)).map((thread) => thread.id));
   return threads.filter((thread) => {
-    if (
-      visibleIDs.has(thread.id) ||
-      recentlyRead.has(thread.id) ||
-      importantThreadVisible(thread, activeID, pendingThreadID) ||
-      workspaceThreadUnread(
-        thread,
-        activeID,
-        pendingThreadID,
-        lastViewedTurnByThreadID,
-      )
-    ) {
-      return true;
-    }
-    return false;
+    if (visibleIDs.has(thread.id) || recentlyRead.has(thread.id) || thread.id === activeID || thread.id === pendingThreadID) return true;
+    const activity = sidebarConversationActivity(thread, lastViewedTurnByThreadID, activeID, pendingThreadID);
+    return activity.running || activity.unread;
   });
-}
-
-function importantThreadVisible(
-  thread: ThreadSummary,
-  activeID: string | undefined,
-  pendingThreadID: string | undefined
-): boolean {
-  return (
-    thread.id === activeID ||
-    thread.id === pendingThreadID ||
-    isThreadExecuting(thread)
-  );
-}
-
-function workspaceThreadUnread(
-  thread: ThreadSummary,
-  activeID: string | undefined,
-  pendingThreadID: string | undefined,
-  lastViewedTurnByThreadID: Record<string, string>,
-): boolean {
-  return (
-    !isThreadExecuting(thread) &&
-    thread.id !== activeID &&
-    thread.id !== pendingThreadID &&
-    isThreadUnread(
-      thread,
-      lastViewedTurnByThreadID[thread.id],
-    )
-  );
 }
 
 function ThreadRows({
@@ -816,15 +775,7 @@ function ThreadRows({
 
   function rowState(thread: ThreadSummary) {
     const pendingSwitch = pendingThreadID === thread.id;
-    const running = isThreadExecuting(thread);
-    const unread =
-      !running &&
-      !pendingSwitch &&
-      thread.id !== activeID &&
-          isThreadUnread(
-            thread,
-            lastViewedTurnByThreadID[thread.id],
-          );
+    const { running, unread } = sidebarConversationActivity(thread, lastViewedTurnByThreadID, activeID, pendingThreadID);
     return {
       pendingSwitch,
       running,
@@ -871,6 +822,7 @@ function ThreadRows({
               <button
                 className="thread-row-main"
                 type="button"
+                aria-description={unread ? t("sidebarHoverCard.statusUnread") : undefined}
                 aria-busy={pendingSwitch || running}
                 aria-label={t("threadSidebar.threadStatus", {
                   title,
@@ -926,6 +878,7 @@ function ThreadRows({
             title={revealedRowState.title}
             running={revealedRowState.running}
             unread={revealedRowState.unread}
+            lastViewedTurnByThreadID={lastViewedTurnByThreadID}
             onRename={onRename}
           />
         </SidebarHoverCardLayer>

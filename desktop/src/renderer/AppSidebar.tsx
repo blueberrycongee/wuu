@@ -65,8 +65,6 @@ import { useDropAnimation, useSortableTransition } from "./SortableMotion";
 import type { DesktopProject, ExtensionInventoryRecord } from "../shared/protocol";
 import {
   threadBelongsToWorkspace,
-  isThreadExecuting,
-  isThreadUnread,
   sidebarThreadSortTime,
   type ThreadSummary,
 } from "./AppState";
@@ -95,7 +93,7 @@ import {
 } from "./SortableSidebarSection";
 export { reorderSidebarSections } from "./SortableSidebarSection";
 import { SidebarPointerSensor } from "./SidebarPointerSensor";
-import { useSidebarConversationActivity } from "./SidebarConversationActivity";
+import { sidebarConversationActivity, useSidebarConversationActivity } from "./SidebarConversationActivity";
 import { groupPluginFamilies } from "./pluginFamilies";
 import { PluginBlocksIcon } from "./PluginBlocksIcon";
 import { SkillsIcon } from "./SkillsIcon";
@@ -135,6 +133,7 @@ type AttentionRow = {
 };
 
 export type AttentionThreadPartition = {
+  withUnread: ThreadSummary[];
   running: ThreadSummary[];
   unread: ThreadSummary[];
   recent: ThreadSummary[];
@@ -157,13 +156,7 @@ export function partitionAttentionThreads(
   const rows = threads
     .filter((thread) => !thread.archived)
     .map((thread): AttentionRow => {
-      const running = isThreadExecuting(thread);
-      const unread = (
-        !running &&
-        thread.id !== activeThreadID &&
-        thread.id !== pendingThreadID &&
-        isThreadUnread(thread, lastViewedTurnByThreadID[thread.id])
-      );
+      const { running, unread } = sidebarConversationActivity(thread, lastViewedTurnByThreadID, activeThreadID, pendingThreadID);
       return { thread, running, unread, time: sidebarThreadSortTime(thread, running) };
     });
   const byNewest = (left: AttentionRow, right: AttentionRow): number => (
@@ -171,8 +164,9 @@ export function partitionAttentionThreads(
     || right.time - left.time
   );
   const running = rows.filter((row) => row.running).sort(byNewest).map((row) => row.thread);
-  const unread = rows.filter((row) => row.unread).sort(byNewest).map((row) => row.thread);
+  const unread = rows.filter((row) => row.unread && !row.running).sort(byNewest).map((row) => row.thread);
   return {
+    withUnread: rows.filter(row => row.unread).map(row => row.thread),
     running,
     unread,
     recent: rows
@@ -198,7 +192,8 @@ export function attentionStickyThreadIDs(
   if (pendingThreadID) next.add(pendingThreadID);
   for (const thread of threads) {
     if (thread.archived) continue;
-    if (isThreadExecuting(thread) || isThreadUnread(thread, lastViewedTurnByThreadID[thread.id])) {
+    const activity = sidebarConversationActivity(thread, lastViewedTurnByThreadID);
+    if (activity.running || activity.unread) {
       next.add(thread.id);
     }
   }
@@ -1129,13 +1124,9 @@ export function AppSidebar({
     && (folderDragThreadID !== undefined || draggingSectionID !== undefined);
   const showEmptyFolderDropTarget = visibleFolderSortableIDs.length === 0 && folderDragCanRemove;
   const pinnedHeadingDropTargetID = pinnedItemSortableIDs[0] ?? PINNED_APPEND_DROP_ID;
-  const pinnedHasRunning = pinnedRows.some((thread) => isThreadExecuting(thread));
-  const pinnedHasUnread = pinnedRows.some((thread) =>
-    sidebarThreadUnread(
-      thread,
-      lastViewedTurnByThreadID,
-    ),
-  );
+  const pinnedActivity = pinnedRows.map(thread => sidebarConversationActivity(thread, lastViewedTurnByThreadID, activeThreadID, pendingThreadID));
+  const pinnedHasRunning = pinnedActivity.some(row => row.running);
+  const pinnedHasUnread = pinnedActivity.some(row => row.unread);
   const allSidebarThreads = useMemo(() => {
     const byID = new Map<string, ThreadSummary>();
     for (const threads of Object.values(workspaceThreadsByWorkspaceID)) {
@@ -1176,8 +1167,13 @@ export function AppSidebar({
     pendingThreadID,
     lastViewedTurnByThreadID,
   ]);
+  const unreadSet = useMemo(() => new Set(attentionThreads.withUnread), [attentionThreads]);
   const runningThreads = attentionThreads.running;
   const unreadThreads = attentionThreads.unread;
+  const markAllRead = attentionThreads.withUnread.length > 0 && (
+    <button className="sidebar-heading-text-action" type="button" data-attention-action="mark-read"
+      onClick={() => onMarkThreadsViewed(attentionThreads.withUnread)}>{t("sidebar.markAllRead")}</button>
+  );
   const recentThreads = attentionThreads.recent;
   const attentionCount = runningThreads.length + unreadThreads.length;
   const visibleFunctionalGroupOrder = useMemo(() => functionalGroupOrder.filter(
@@ -1463,11 +1459,9 @@ export function AppSidebar({
     const collapsed = collapsedFolderIDs.has(folder.id);
     const sortableID = `${FOLDER_SORTABLE_PREFIX}${folder.id}`;
     const folderThreads = folderThreadsByID[folder.id] ?? [];
-    const folderHasRunning = folderThreads.some((thread) => isThreadExecuting(thread));
-    const folderHasUnread = folderThreads.some((thread) => sidebarThreadUnread(
-      thread,
-      lastViewedTurnByThreadID,
-    ));
+    const folderActivity = folderThreads.map(thread => sidebarConversationActivity(thread, lastViewedTurnByThreadID, activeThreadID, pendingThreadID));
+    const folderHasRunning = folderActivity.some(row => row.running);
+    const folderHasUnread = folderActivity.some(row => row.unread);
     return (
       <SortableSidebarSection
         id={sortableID}
@@ -1716,9 +1710,9 @@ export function AppSidebar({
         <SidebarBrand
           unreadViewOpen={unreadViewOpen}
           attentionCount={attentionCount}
-          hasUnread={unreadThreads.length > 0}
+          hasUnread={attentionThreads.withUnread.length > 0}
           onToggleUnreadView={onToggleUnreadView}
-          onClearUnread={() => onMarkThreadsViewed(unreadThreads)}
+          onClearUnread={() => onMarkThreadsViewed(attentionThreads.withUnread)}
         >
           <button
             className="icon-button conversation-search-trigger"
@@ -1743,12 +1737,14 @@ export function AppSidebar({
                 headingID="sidebar-running-heading"
                 title={t("sidebar.runningConversations")}
                 count={runningThreads.length}
+                action={unreadThreads.length === 0 ? markAllRead : undefined}
               >
                 {runningThreads.map((thread) => (
                   <AttentionThreadRow
                     key={thread.id}
                     thread={thread}
                     running
+                    unread={unreadSet.has(thread)}
                     active={thread.id === activeThreadID}
                     pending={thread.id === pendingThreadID}
                     onSelect={onSelectThread}
@@ -1761,22 +1757,15 @@ export function AppSidebar({
                 headingID="sidebar-unread-heading"
                 title={t("sidebar.unreadConversations")}
                 count={unreadThreads.length}
-                action={(
-                  <button
-                    className="sidebar-heading-text-action"
-                    type="button"
-                    data-attention-action="mark-read"
-                    onClick={() => onMarkThreadsViewed(unreadThreads)}
-                  >
-                    {t("sidebar.markAllRead")}
-                  </button>
-                )}
+                action={markAllRead}
               >
                 {unreadThreads.map((thread) => (
                   <AttentionThreadRow
                     key={thread.id}
                     thread={thread}
                     unread
+                    active={thread.id === activeThreadID}
+                    pending={thread.id === pendingThreadID}
                     onSelect={onSelectThread}
                   />
                 ))}
@@ -2496,13 +2485,6 @@ function sidebarThreadLabel(thread: ThreadSummary): string {
   return thread.title?.trim() || thread.preview?.trim() || thread.id;
 }
 
-function sidebarThreadUnread(
-  thread: ThreadSummary,
-  lastViewedTurnByThreadID: Readonly<Record<string, string>>,
-): boolean {
-  return isThreadUnread(thread, lastViewedTurnByThreadID[thread.id]);
-}
-
 function sameStringSet(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
   if (left.size !== right.size) return false;
   for (const value of left) {
@@ -2554,6 +2536,7 @@ function AttentionThreadRow({
   onSelect: (id: string) => void;
 }): JSX.Element {
   const label = sidebarThreadLabel(thread);
+  const { t } = useI18n();
   const className = [
     "thread-row",
     "sidebar-session-row",
@@ -2570,6 +2553,7 @@ function AttentionThreadRow({
         className="thread-row-main"
         type="button"
         aria-busy={running || undefined}
+        aria-description={unread ? t("sidebarHoverCard.statusUnread") : undefined}
         aria-label={label}
         onClick={() => onSelect(thread.id)}
       >

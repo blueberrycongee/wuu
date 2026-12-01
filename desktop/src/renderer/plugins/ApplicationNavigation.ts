@@ -2,11 +2,10 @@ import type { SetStateAction } from "react";
 import type { ApplicationNavigationActionMapV1 as Actions, ApplicationNavigationViewV1, NavigationReadonly } from "../../../../packages/plugin-sdk/src/ui-navigation";
 import type { DesktopProject, Thread } from "../../shared/protocol";
 import type { ApplicationWebWorkspaceV1 } from "../../../../packages/plugin-sdk/src/ui-web-workspace";
-import { activeThreadForState, activeThreadIDForState, upsertThread, markThreadSummariesViewed, mergeSidebarThread, summarizeThreadsForSidebar, presentationRunningThreadIDs, reconcileListedThreadState, reconcileSidebarThreadList, isThreadRunning, updateThreadByID, type AppState, type ThreadSummary } from "../AppState";
+import { conversationPaneThreadsByID, activeThreadForState, activeThreadIDForState, upsertThread, markThreadSummariesViewed, mergeSidebarThread, summarizeThreadsForSidebar, presentationRunningThreadIDs, reconcileListedThreadState, reconcileSidebarThreadList, isThreadRunning, updateThreadByID, type AppState, type ThreadSummary } from "../AppState";
 import { createRibbonBrowserState } from "../RibbonBrowserState";
 import { parseSessionOrganization } from "../SessionOrganization";
 import { loadThreadListRefresh, resumeThreadForRefresh } from "../RuntimeLoadState";
-import { writeThreadReadState } from "../ThreadReadState";
 import { hostSupports } from "../HostCapabilities";
 import { ENABLE_ACCOUNT } from "../FeatureFlags";
 import { pluginToggle } from "../extensionPackageState";
@@ -258,6 +257,7 @@ export class ApplicationNavigation {
     switch (action) {
       case "navigation.refresh": {
         const requested = this.host.sidebarCache.getSnapshot();
+        const captured = this.host.getState();
         const folderRevision = this.folderRevision;
         const [threads, folders] = await Promise.allSettled([
           Promise.resolve().then(() => window.wuu.listAllThreads()),
@@ -266,7 +266,26 @@ export class ApplicationNavigation {
         signal?.throwIfAborted();
         // Organization and thread listings are independent; preserve each
         // successful result while still surfacing a failed refresh to callers.
-        if (threads.status === "fulfilled") this.host.sidebarCache.cacheSidebarThreads(threads.value.threads, { projects: requested.workspaceThreadsByWorkspaceID });
+        if (threads.status === "fulfilled") {
+          const listed = threads.value.threads;
+          this.host.sidebarCache.cacheSidebarThreads(listed, { projects: requested.workspaceThreadsByWorkspaceID });
+          // Loaded panes overlay the workspace cache. Refresh their attachments
+          // too, unless a side lifecycle event arrived during this request.
+          const before = conversationPaneThreadsByID(captured.threads, captured.thread, captured.secondaryThread);
+          const sides = new Map(listed.map(row => [row.id, row.side_chats]));
+          this.host.updateState(state => {
+            const refresh = (thread: Thread) => {
+              const incoming = sides.get(thread.id);
+              return incoming && before.get(thread.id)?.side_chats === thread.side_chats && incoming !== thread.side_chats
+                ? { ...thread, side_chats: incoming } : thread;
+            };
+            const threads = state.threads.map(refresh);
+            const thread = state.thread && refresh(state.thread);
+            const secondaryThread = state.secondaryThread && refresh(state.secondaryThread);
+            return threads.every((row, index) => row === state.threads[index]) && thread === state.thread && secondaryThread === state.secondaryThread
+              ? state : { ...state, threads, thread, secondaryThread };
+          });
+        }
         if (folders.status === "fulfilled" && folderRevision === this.folderRevision) this.folders = parseSessionOrganization(folders.value.organization).folders;
         if (threads.status === "rejected") { this.host.changed(); throw threads.reason; }
         if (folders.status === "rejected") { this.host.changed(); throw folders.reason; }
@@ -279,10 +298,10 @@ export class ApplicationNavigation {
         await this.host.sidebarCache.loadWorkspaceThreads(project); break;
       }
       case "navigation.mark-viewed": {
-        const { threadIds } = input as Actions["navigation.mark-viewed"]["input"];
+        const { threadIds, includeSideChats = false } = input as Actions["navigation.mark-viewed"]["input"];
         const rows = threadIds.map(id => this.thread(id));
-        this.host.updateState(state => markThreadSummariesViewed(state, rows));
-        writeThreadReadState(this.host.getState().lastViewedTurnByThreadID); break;
+        this.host.updateState(state => markThreadSummariesViewed(state, rows, includeSideChats));
+        break;
       }
       case "navigation.pin-thread": {
         const { threadId, pinned } = input as Actions["navigation.pin-thread"]["input"];

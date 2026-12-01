@@ -90,7 +90,11 @@ export type UserQuestionResolveResult = {
   resolved: boolean;
 };
 
+/** Side chats retain the parent destination for navigation after deletion. */
+export type ConversationTarget = { thread_id: string; parent_id?: string };
+
 export type SystemNotificationParams = {
+  target?: ConversationTarget;
   title: string;
   body: string;
   /** Events the user can silence from Settings; uncategorized notices always show. */
@@ -2176,7 +2180,19 @@ export type RestartRecoveryItem = {
   reason: "interrupted" | "background_result";
 };
 
+export type SideChatSummary = {
+  id: string;
+  title: string;
+  status: ThreadStatus;
+  answer_ready: boolean;
+  latest_completed_turn_id?: string;
+  last_turn_status?: TurnStatus;
+  updated_at: string;
+};
+
 export type Thread = {
+  /** An explicit empty list clears all side chats. Partial updates may omit it. */
+  side_chats?: SideChatSummary[];
   placement?: "side";
   inherited_through_seq?: number;
   /** Attached by the selected GUI connection, not trusted from remote JSON. */
@@ -2507,6 +2523,9 @@ export type UserAttentionNotification = {
 };
 
 export type TurnErrorNotification = {
+  parent_id?: string;
+  placement?: "side";
+  ephemeral?: boolean;
   user_space_id?: string;
   product_domain?: string;
   user_location?: UserLocation;
@@ -2527,6 +2546,9 @@ export type TurnErrorNotification = {
 };
 
 export type TurnCompletedNotification = {
+  parent_id?: string;
+  placement?: "side";
+  ephemeral?: boolean;
   user_space_id?: string;
   product_domain?: string;
   user_location?: UserLocation;
@@ -3063,8 +3085,7 @@ export type CodexPetHintStatus =
   | "needs_review"
   | "idle";
 
-export type CodexPetHint = {
-  thread_id: string;
+export type CodexPetHint = ConversationTarget & {
   title: string;
   status: CodexPetHintStatus;
   preview: string;
@@ -3088,7 +3109,7 @@ export type CodexPetSubmitTarget = { thread_id: string } | { workspace: RuntimeC
 
 // Commands the pet window sends to the main window's renderer.
 export type CodexPetCommand =
-  | { kind: "jump"; thread_id: string }
+  | ({ kind: "jump" } & ConversationTarget)
   | { kind: "submit"; id: string; text: string; target: CodexPetSubmitTarget };
 
 export type CodexPetSubmitResult = { ok: boolean };

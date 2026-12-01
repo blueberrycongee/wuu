@@ -346,7 +346,7 @@ func (s *Server) handleTurnStartAdmission(ctx context.Context, req Request, allo
 	if err := s.writeResponse(req.ID, TurnStartResult{Turn: started.turn}, nil); err != nil {
 		return errors.Join(err, s.abortStartedThreadTurnDurably(th, started, err))
 	}
-	if err := s.writeNotification(NotificationTurnStarted, TurnStartedNotification{
+	if err := s.notifyTurnStarted(th, TurnStartedNotification{
 		ThreadID: params.ThreadID,
 		Turn:     started.turn,
 	}); err != nil {
@@ -583,7 +583,7 @@ func (s *Server) startThreadCompactTurn(ctx context.Context, req Request, th *th
 		abortStartedThreadTurn(th, started, err)
 		return err
 	}
-	if err := s.writeNotification(NotificationTurnStarted, TurnStartedNotification{
+	if err := s.notifyTurnStarted(th, TurnStartedNotification{
 		ThreadID: threadID,
 		Turn:     turn,
 	}); err != nil {
@@ -4049,18 +4049,20 @@ func (s *Server) runTurnWithRequestContext(binding *runtime.State, ctx context.C
 	}
 	if err != nil {
 		notify(NotificationTurnError, TurnErrorNotification{
-			ThreadID:   th.ID,
-			TurnID:     turnID,
-			Error:      structured.Message,
-			Code:       structured.Code,
-			Category:   string(structured.Category),
-			Provider:   structured.Provider,
-			StatusCode: structured.StatusCode,
-			IndexError: indexError,
-			Turn:       turn,
+			ThreadEventIdentity: th.eventIdentity(),
+			ThreadID:            th.ID,
+			TurnID:              turnID,
+			Error:               structured.Message,
+			Code:                structured.Code,
+			Category:            string(structured.Category),
+			Provider:            structured.Provider,
+			StatusCode:          structured.StatusCode,
+			IndexError:          indexError,
+			Turn:                turn,
 		})
 	} else {
 		notify(NotificationTurnCompleted, TurnCompletedNotification{
+			ThreadEventIdentity:      th.eventIdentity(),
 			ThreadID:                 th.ID,
 			Turn:                     turn,
 			Content:                  res.Content,
@@ -5314,7 +5316,7 @@ func (s *Server) startQueuedTurn(binding *runtime.State, ctx context.Context, th
 	}
 	defer launch.Cancel()
 
-	if err := s.writeNotification(NotificationTurnStarted, TurnStartedNotification{
+	if err := s.notifyTurnStarted(th, TurnStartedNotification{
 		ThreadID: threadID,
 		Turn:     started.turn,
 		QueueID:  entry.id,
@@ -5774,7 +5776,7 @@ func (s *Server) startSyntheticTurn(binding *runtime.State, ctx context.Context,
 		return false, errors.Join(err, persistErr)
 	}
 
-	_ = s.writeNotification(NotificationTurnStarted, TurnStartedNotification{
+	_ = s.notifyTurnStarted(th, TurnStartedNotification{
 		ThreadID: threadID,
 		Turn:     started.turn,
 	})

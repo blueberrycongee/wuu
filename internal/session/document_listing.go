@@ -54,25 +54,59 @@ func (s *documentStore) RebuildSessionIndexes() error {
 			return err
 		}
 		if found {
-			return checkSessionIndexVersion(version)
+			if err := checkSessionIndexVersion(version); err != nil {
+				return err
+			}
 		}
-		if err := deleteDocumentPrefix(tx, "session_order", ""); err != nil {
+		var sideActivityIndexed bool
+		if _, err := tx.Get(documentNamespace("session_indexes"), "side_chat_activity", &sideActivityIndexed); err != nil {
 			return err
+		}
+		if found && sideActivityIndexed {
+			return nil
+		}
+		if !found {
+			if err := deleteDocumentPrefix(tx, "session_order", ""); err != nil {
+				return err
+			}
 		}
 		rows, err := readDocumentRows[Session](tx, "sessions", "")
 		if err != nil {
 			return err
 		}
 		for _, sess := range rows {
-			if err := tx.Put(documentNamespace("session_order"), sessionOrderKey(sess), sess.ID); err != nil {
-				return err
+			if !found {
+				if err := tx.Put(documentNamespace("session_order"), sessionOrderKey(sess), sess.ID); err != nil {
+					return err
+				}
 			}
+			if sess.Placement == PlacementSide && sess.LatestCompletedTurnID != "" && sess.LastTurnStatus == "" {
+				activity, err := readDocumentRows[activityDocument](tx, "session_activity", documentPrefix(sess.ID))
+				if err != nil {
+					return err
+				}
+				sess.LatestCompletedTurnID = ""
+				for _, row := range activity {
+					r := row.Record
+					if r.Seq > sess.InheritedThroughSeq && r.Role == "meta" && r.Content == turnTerminalContent && r.ClientID != "" {
+						sess.LatestCompletedTurnID, sess.LastTurnStatus = r.ClientID, r.StopReason
+					}
+				}
+				if err := tx.Put(documentNamespace("sessions"), sess.ID, sess); err != nil {
+					return err
+				}
+			}
+		}
+		if err := tx.Put(documentNamespace("session_indexes"), "side_chat_activity", true); err != nil {
+			return err
 		}
 		return tx.Put(documentNamespace("session_indexes"), "listing", sessionListingIndexVersion)
 	})
 }
 
-func sessionListMatches(cwd, workspaceID string) func(Session) bool {
+// ListWorkspaceMatcher applies the same workspace identity and legacy cwd rules
+// used by provider listings to rows in a previously captured catalog.
+func ListWorkspaceMatcher(cwd, workspaceID string) func(Session) bool {
 	target, workspaceID := normalizeCWD(cwd), strings.TrimSpace(workspaceID)
 	return func(sess Session) bool {
 		if target == "" && workspaceID == "" {
@@ -93,7 +127,7 @@ func (s *documentStore) ListPage(query SessionListQuery) (SessionListPage, error
 		return SessionListPage{}, fmt.Errorf("%w: session page limit must be 1..%d", persistence.ErrInvalid, persistence.MaxReadLimit)
 	}
 	for {
-		page, err := s.readSessionListPage(query.Limit, query.Cursor, sessionListMatches(query.CWD, query.WorkspaceID))
+		page, err := s.readSessionListPage(query.Limit, query.Cursor, ListWorkspaceMatcher(query.CWD, query.WorkspaceID))
 		if query.Cursor != nil || !errors.Is(err, persistence.ErrConflict) {
 			return page, err
 		}

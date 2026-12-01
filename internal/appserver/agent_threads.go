@@ -37,9 +37,9 @@ func (s *Server) forwardAgentNotifications(binding *runtime.State, threadID stri
 			}
 			now := time.Now().UTC()
 			if n.Status == subagent.StatusRunning {
-				_, turn, started := s.ensureLiveAgentThread(binding, threadID, control, n.Snapshot, now)
+				th, turn, started := s.ensureLiveAgentThread(binding, threadID, control, n.Snapshot, now)
 				if started {
-					_ = s.writeNotification(NotificationTurnStarted, TurnStartedNotification{
+					_ = s.notifyTurnStarted(th, TurnStartedNotification{
 						ThreadID: n.Snapshot.ID,
 						Turn:     turn,
 					})
@@ -191,7 +191,7 @@ func (s *Server) forwardAgentStreamNotifications(binding *runtime.State, threadI
 				continue
 			}
 			if started {
-				_ = s.writeNotification(NotificationTurnStarted, TurnStartedNotification{
+				_ = s.notifyTurnStarted(th, TurnStartedNotification{
 					ThreadID: th.ID,
 					Turn:     turn,
 				})
@@ -335,21 +335,23 @@ func (s *Server) completeLiveAgentThread(binding *runtime.State, rootThreadID st
 		th.replaceTurnLocked(turn)
 		th.mu.Unlock()
 		_ = s.writeNotification(NotificationTurnError, TurnErrorNotification{
-			ThreadID:   th.ID,
-			TurnID:     turn.ID,
-			Error:      structured.Message,
-			Code:       structured.Code,
-			Category:   string(structured.Category),
-			Provider:   structured.Provider,
-			StatusCode: structured.StatusCode,
-			Turn:       turn,
+			ThreadEventIdentity: th.eventIdentity(),
+			ThreadID:            th.ID,
+			TurnID:              turn.ID,
+			Error:               structured.Message,
+			Code:                structured.Code,
+			Category:            string(structured.Category),
+			Provider:            structured.Provider,
+			StatusCode:          structured.StatusCode,
+			Turn:                turn,
 		})
 		return
 	}
 	_ = s.writeNotification(NotificationTurnCompleted, TurnCompletedNotification{
-		ThreadID: th.ID,
-		Turn:     turn,
-		Content:  agentResultPreview(control, snap),
+		ThreadEventIdentity: th.eventIdentity(),
+		ThreadID:            th.ID,
+		Turn:                turn,
+		Content:             agentResultPreview(control, snap),
 	})
 }
 

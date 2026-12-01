@@ -520,7 +520,7 @@ describe("CodexPetWindowManager", () => {
     codexPetElectronMocks.setBounds.mockClear();
     codexPetElectronMocks.executeJavaScript.mockClear();
 
-    manager.setHints([sampleHint]);
+    manager.setHints([{ ...sampleHint, parent_id: "parent" }]);
 
     // One card is 280×53 (52 plus 1px slack), so the window is
     // 8 + 53 + 8 (gap) + 144 (sprite and dock) + 8 = 221 tall and
@@ -536,7 +536,7 @@ describe("CodexPetWindowManager", () => {
     // Simulate a row click: the renderer navigates to wuu-pet://action/jump
     const willNavigate = codexPetElectronMocks.capturedListeners["wc:will-navigate"]?.[0];
     willNavigate!({ preventDefault: vi.fn() }, "wuu-pet://action/jump?thread_id=thread-42");
-    expect(jumpRequested).toHaveBeenCalledWith("thread-42");
+    expect(jumpRequested).toHaveBeenCalledWith("thread-42", "parent");
 
     // A thread the bubble does not show is never opened from the page.
     willNavigate!({ preventDefault: vi.fn() }, "wuu-pet://action/jump?thread_id=elsewhere");

@@ -33,10 +33,15 @@ describe("host server event effects",()=>{
   it("keeps child and ephemeral completions/questions quiet while preserving independent question delivery",()=>{
     const h=fixture();
     for(const id of ["child","temporary","unknown"]){h.effects.receive(notification("turn/completed",{thread_id:id}));}
-    for(const id of ["child","temporary"]){h.effects.receive(notification("user-question/requested",{request:{thread_id:id,request_id:"q"}}));}
+    for(const id of ["child","temporary","unknown"]){h.effects.receive(notification("user-question/requested",{request:{thread_id:id,request_id:"q"}}));}
     h.effects.receive(notification("user-question/requested",{}));expect(h.notify).not.toHaveBeenCalled();
     h.effects.receive(notification("user-question/requested",{request:{thread_id:"background",request_id:"q"}},"/other"));
-    expect(h.notify).toHaveBeenCalledTimes(1);h.effects.dispose();
+    expect(h.notify).not.toHaveBeenCalled();
+    h.set({threads:[thread("parent",{side_chats:[{id:"side",title:"Side",status:"idle",answer_ready:false,updated_at:""}]})]});
+    h.effects.receive(notification("turn/completed",{thread_id:"side"},"/other"));
+    h.effects.receive(notification("user-question/requested",{parent_id:"parent",placement:"side",request:{thread_id:"new-side",request_id:"q"}},"/other"));
+    expect(h.notify.mock.calls.map(([input])=>input.target)).toEqual([{thread_id:"side",parent_id:"parent"},{thread_id:"new-side",parent_id:"parent"}]);
+    h.effects.dispose();
   });
   it("keeps startup and foreign-runtime errors quiet and preserves active toast dedupe keys",()=>{
     const h=fixture();h.set({initialized:undefined});h.effects.receive({kind:"server-error",workdir:"/active",message:"startup"});

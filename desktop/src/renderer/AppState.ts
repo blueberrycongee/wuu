@@ -10,6 +10,7 @@ import type {
   RuntimeContext,
   ResponseSelection,
   ServerEvent,
+  SideChatSummary,
   Thread,
   ThreadItem,
   ThreadSearchResultItem,
@@ -653,10 +654,85 @@ function syncRunningThreadStreamItems(thread: Thread): void {
   }
 }
 
+type SideChatChange = { parentID: string; id: string; patch?: Partial<SideChatSummary>; metadataOnly?: boolean };
+
+/** Only structural events reach a closed side chat. Never subscribe its text to the stream store. */
+export function sideChatChange(notification: AppServerNotification): SideChatChange | undefined {
+  const params = notification.params as JsonRecord | undefined;
+  switch (notification.method) {
+    case "thread/started":
+    case "thread/updated":
+    case "thread/resumed": {
+      const snapshot = recordValue(params, "thread");
+      const previousParent = stringValue(params, "previous_parent_id");
+      if (previousParent && typeof snapshot?.id === "string") return { parentID: previousParent, id: snapshot.id };
+      if (snapshot?.placement !== "side") return;
+      const thread = threadFromRecord(snapshot);
+      if (!thread?.parent_id || thread.ephemeral) return;
+      return { parentID: thread.parent_id, id: thread.id, patch: summarizeSideChat(thread),
+        metadataOnly: notification.method === "thread/updated" && !thread.turns.length };
+    }
+    case "thread/deleted":
+    case "turn/started":
+    case "turn/completed":
+    case "turn/error":
+    case "item/completed": {
+      const parentID = stringValue(params, "parent_id");
+      const id = threadIDFromParams(params);
+      if (!id || !parentID || params?.placement !== "side" || params.ephemeral) return;
+      if (notification.method === "thread/deleted") return { parentID, id };
+      if (notification.method === "item/completed") {
+        const item = recordValue(params, "item");
+        const turnID = stringValue(params, "turn_id");
+        if (!turnID || item?.type !== "agent_message" || item.status !== "completed" || item.terminal !== true) return;
+        return { parentID, id, patch: { answer_ready: true, latest_completed_turn_id: turnID } };
+      }
+      const turn = turnFromRecord(recordValue(params, "turn"));
+      if (!turn) return;
+      const running = turn.status === "in_progress";
+      const ready = running && turnIsAnswerReady(turn);
+      const updatedAt = turn.completed_at ?? turn.started_at;
+      return { parentID, id, patch: { status: running ? "in_progress" : "idle",
+        answer_ready: ready, last_turn_status: turn.status,
+        ...(!running || ready ? { latest_completed_turn_id: turn.id } : {}),
+        ...(updatedAt ? { updated_at: updatedAt } : {}),
+      } };
+    }
+  }
+}
+
+export function applySideChatChange(parent: Thread, change: SideChatChange): Thread {
+  const sides = parent.side_chats ?? [];
+  const current = sides.find(side => side.id === change.id);
+  if (!change.patch) {
+    return current ? { ...parent, side_chats: sides.filter(side => side !== current) } : parent;
+  }
+  // A peer renaming an unloaded side chat emits persisted metadata with
+  // empty turns and idle status. Only its execution owner can settle the turn.
+  const patch = change.metadataOnly && current
+    ? { title: change.patch.title ?? current.title, updated_at: laterTimestamp(current.updated_at, change.patch.updated_at) }
+    : change.patch;
+  const next: SideChatSummary = {
+    title: "", status: "idle", updated_at: parent.updated_at, answer_ready: false,
+    ...current, ...patch, id: change.id,
+  };
+  if (current && (Object.keys(next) as Array<keyof SideChatSummary>).every(key => next[key] === current[key])) return parent;
+  const updated = current ? sides.map(side => side === current ? next : side) : [next, ...sides];
+  updated.sort((left, right) => (Date.parse(right.updated_at) || 0) - (Date.parse(left.updated_at) || 0));
+  return { ...parent, side_chats: updated };
+}
+
+export function reduceSideChatChange(state: AppState, change: SideChatChange): AppState {
+  if (change.patch && state.threads.some(thread => thread.id === change.id && thread.placement !== "side")) return state;
+  return updateThreadByID(state, change.parentID, parent => applySideChatChange(parent, change));
+}
+
 function reduceNotification(
   state: AppState,
   notification: AppServerNotification,
 ): AppState {
+  const change = sideChatChange(notification);
+  if (change) state = reduceSideChatChange(state, change);
   const params = notification.params as Record<string, unknown> | undefined;
   switch (notification.method) {
     case "config/error": {
@@ -782,7 +858,7 @@ function reduceNotification(
         updateThreadByID(state, thread.id, (current) => {
           const turns = mergeThreadUpdatedTurns(thread.turns, current.turns);
           return {
-            ...reconcileThreadTitle(current, thread),
+            ...reconcileThreadMetadata(current, thread),
             // Lifecycle snapshots can predate a confirmed archive. They may
             // refresh history, but only an explicit unarchive or list refresh
             // can bring that conversation back to the active catalog.
@@ -1379,7 +1455,7 @@ export function reconcileResumedThreadTurns(
   resumed: Thread,
   local: Thread | undefined,
 ): Thread {
-  if (local) resumed = reconcileThreadTitle(local, resumed);
+  if (local) resumed = reconcileThreadMetadata(local, resumed);
   const localTurns = local ? reconcileOptimisticTurns(local.turns, resumed.turns) : undefined;
   if (localTurns) {
     const turns = preserveTurnCompletions(resumed.turns, localTurns);
@@ -1525,7 +1601,7 @@ function upsertThread(threads: Thread[], thread: Thread | undefined): Thread[] {
   if (thread && isThread(thread)) {
     const threadID = thread.id;
     const existing = threads.find((item) => item.id === threadID);
-    if (existing) thread = reconcileThreadTitle(existing, thread);
+    if (existing) thread = reconcileThreadMetadata(existing, thread);
     const preserved = replaceThreadPreservingOrder(threads, thread);
     if (preserved) {
       return preserved;
@@ -1649,6 +1725,7 @@ function summarizeThreadForSidebar(
     turns: thread.turns.map(summarizeTurnForSidebar),
     turn_count: thread.turns.length,
     child_agents: thread.child_agents?.map(summarizeAgentForSidebar),
+    side_chats: thread.side_chats,
   };
 }
 
@@ -1693,7 +1770,7 @@ function summarizeWorkspaceThreadsForSidebar(
     next[workspaceID] = summarizeThreadsForSidebar(
       threads.map((thread) => {
         const live = liveByID.get(thread.id);
-        return live ? reconcileThreadTitle(thread, live) : thread;
+        return live ? reconcileThreadMetadata(thread, live) : thread;
       }),
       runningThreadIDs,
     );
@@ -1809,7 +1886,7 @@ export function reconcileSidebarThreadList(
   for (const [id, thread] of now) {
     if (before.get(id) !== thread) {
       const incoming = result.get(id);
-      result.set(id, incoming ? reconcileThreadTitle(incoming, thread) : thread);
+      result.set(id, incoming ? reconcileThreadMetadata(incoming, thread) : thread);
     }
   }
   return sortThreads([...result.values()]);
@@ -1817,7 +1894,10 @@ export function reconcileSidebarThreadList(
 
 // A later turn timestamp does not make its captured title newer. Title
 // revisions are committed with the title and survive reconnects and restarts.
-export function reconcileThreadTitle(existing: Thread, incoming: Thread): Thread {
+function reconcileThreadMetadata(existing: Thread, incoming: Thread): Thread {
+  if (incoming.side_chats === undefined && existing.side_chats !== undefined) {
+    incoming = { ...incoming, side_chats: existing.side_chats };
+  }
   if (existing.title?.trim() && (
     !incoming.title?.trim() ||
     (existing.title_revision ?? 0) > (incoming.title_revision ?? 0)
@@ -1833,7 +1913,7 @@ export function reconcileThreadTitle(existing: Thread, incoming: Thread): Thread
 }
 
 function mergeListedThread(existing: Thread, listed: Thread): Thread {
-  listed = reconcileThreadTitle(existing, listed);
+  listed = reconcileThreadMetadata(existing, listed);
   const turns = mergeListedThreadTurns(existing.turns, listed.turns);
   return {
     ...listed,
@@ -2977,6 +3057,43 @@ function isThreadUnread(
   return lastTurnID !== lastViewedTurnID;
 }
 
+export function isUserConversationThread(thread: Pick<Thread, "ephemeral" | "parent_id" | "placement">): boolean {
+  return !thread.ephemeral && (!thread.parent_id || thread.placement === "side");
+}
+
+export function summarizeSideChat(thread: Thread): SideChatSummary {
+  const tail = thread.turns.at(-1);
+  const inheritedThrough = thread.inherited_through_seq ?? 0;
+  const inherited = inheritedThrough > 0 && tail?.items.length && tail.items.every(item =>
+    item.seq && item.seq <= inheritedThrough);
+  return {
+    id: thread.id, title: thread.title || thread.preview || "", updated_at: thread.updated_at,
+    status: thread.status, answer_ready: activeTurnIsAnswerReady(thread),
+    latest_completed_turn_id: inherited ? undefined : latestCompletedTurnID(thread) ?? thread.latest_completed_turn_id,
+    last_turn_status: inherited ? undefined : tail?.status,
+  };
+}
+
+export function isSideChatPresentationRunning(side: SideChatSummary): boolean {
+  return side.status === "in_progress" && !side.answer_ready;
+}
+
+export function isSideChatUnread(side: SideChatSummary, viewed: string | undefined): boolean {
+  return !isSideChatPresentationRunning(side) && Boolean(side.latest_completed_turn_id && side.latest_completed_turn_id !== viewed);
+}
+
+export function sideChatActivity(
+  thread: { side_chats?: readonly SideChatSummary[] } | undefined,
+  viewed: Readonly<Record<string, string>>,
+): { running: number; unread: number } {
+  let running = 0, unread = 0;
+  for (const side of thread?.side_chats ?? []) {
+    if (isSideChatPresentationRunning(side)) running++;
+    if (isSideChatUnread(side, viewed[side.id])) unread++;
+  }
+  return { running, unread };
+}
+
 function markThreadTurnsViewed(
   state: AppState,
   threadID: string,
@@ -2984,7 +3101,7 @@ function markThreadTurnsViewed(
   const thread = threadForTab(state, threadID);
   if (!thread) return state;
   if (isThreadPresentationRunning(thread)) return state;
-  const lastTurnID = latestCompletedTurnID(thread);
+  const lastTurnID = thread.placement === "side" ? summarizeSideChat(thread).latest_completed_turn_id : latestCompletedTurnID(thread);
   if (lastTurnID && state.lastViewedTurnByThreadID[threadID] !== lastTurnID) {
     return {
       ...state,
@@ -3000,16 +3117,19 @@ function markThreadTurnsViewed(
 function markThreadSummariesViewed(
   state: AppState,
   threads: readonly ThreadSummary[],
+  includeSideChats = true,
 ): AppState {
   let nextLastViewed = state.lastViewedTurnByThreadID;
+  function record(id: string, latest: string | undefined) {
+    if (!latest || nextLastViewed[id] === latest) return;
+    if (nextLastViewed === state.lastViewedTurnByThreadID) nextLastViewed = { ...nextLastViewed };
+    nextLastViewed[id] = latest;
+  }
   for (const thread of threads) {
-    if (isThreadPresentationRunning(thread)) continue;
-    const lastTurnID = latestCompletedTurnID(thread);
-    if (!lastTurnID || nextLastViewed[thread.id] === lastTurnID) continue;
-    if (nextLastViewed === state.lastViewedTurnByThreadID) {
-      nextLastViewed = { ...nextLastViewed };
+    if (!isThreadPresentationRunning(thread)) record(thread.id, latestCompletedTurnID(thread));
+    if (includeSideChats) for (const side of thread.side_chats ?? []) {
+      if (!isSideChatPresentationRunning(side)) record(side.id, side.latest_completed_turn_id);
     }
-    nextLastViewed[thread.id] = lastTurnID;
   }
   return nextLastViewed === state.lastViewedTurnByThreadID
     ? state

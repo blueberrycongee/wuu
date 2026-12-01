@@ -65,6 +65,17 @@ describe("CodexPetActivity", () => {
     expect(activity.mood).toBe("idle");
   });
 
+  it("reacts to side chats and ignores questions from background agents", () => {
+    const { activity, listener } = tracker();
+    activity.handleServerEvent(notification("thread/started", { thread: { id: "agent", parent_id: "parent" } }));
+    activity.handleServerEvent(question("q", "agent"));
+    expect(activity.mood).toBe("idle");
+    activity.handleServerEvent(notification("thread/started", { thread: { id: "side", parent_id: "parent", placement: "side" } }));
+    activity.setRunningThreads([{ thread_id: "side", workdir: "/w" }]);
+    expect(activity.mood).toBe("running");
+    activity.handleServerEvent(completed("side", "completed"));
+    expect(listener.onReaction).toHaveBeenCalledWith("review");
+  });
   it("ignores running ephemeral threads", () => {
     const { activity } = tracker();
     activity.handleServerEvent(notification("thread/started", { thread: { id: "helper", ephemeral: true } }));

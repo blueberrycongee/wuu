@@ -506,6 +506,17 @@ func (s *Server) writeThreadResumeResult(binding *runtime.State, req Request, th
 	responseOnly := params.ResponseOnly || params.HistoryPage || params.ConversationHistory
 	phaseStarted := req.timing.now()
 	thread = s.threadWithPersistedMetadata(binding, thread)
+	if thread.ParentID == "" && !thread.Ephemeral {
+		rows, err := binding.Sessions.List(0)
+		if err != nil {
+			return s.writeResponse(req.ID, nil, err)
+		}
+		byParent, err := s.sideChatSummaries(binding, rows, func(id string) bool { return id == thread.ID })
+		if err != nil {
+			return s.writeResponse(req.ID, nil, err)
+		}
+		attachSideChatSummaries(&thread, byParent)
+	}
 	held, err := s.loadHeldUserTurns(binding, thread.ID)
 	req.timing.span("resume_metadata_and_held", phaseStarted)
 	if err != nil {
@@ -541,6 +552,8 @@ func (s *Server) writeThreadResumeResult(binding *runtime.State, req Request, th
 			fresh := th.threadResumeSnapshotLocked(params)
 			th.mu.Unlock()
 			fresh.ChildAgents = thread.ChildAgents
+			fresh.SideChats = thread.SideChats
+			fresh.Placement, fresh.ParentID = thread.Placement, thread.ParentID
 			fresh.Worktree = thread.Worktree
 			fresh.Pinned, fresh.FolderID, fresh.WorkspaceID = thread.Pinned, thread.FolderID, thread.WorkspaceID
 			if thread.TitleRevision >= fresh.TitleRevision {
@@ -1139,10 +1152,12 @@ func (s *Server) handleThreadForkForState(binding *runtime.State, ctx context.Co
 	if err := s.writeResponse(req.ID, ThreadForkResult{Thread: thread, Worktree: thread.Worktree}, nil); err != nil {
 		return err
 	}
-	if !side {
-		if err := s.notifyThreadStarted(binding, thread); err != nil {
-			return err
-		}
+	if side {
+		// Other windows only need the attachment, not its copied history.
+		thread.Turns, thread.LatestCompletedTurnID = []Turn{}, ""
+	}
+	if err := s.notifyThreadStarted(binding, thread); err != nil {
+		return err
 	}
 	s.pruneCachedThreads(thread.ID, source.thread.ID)
 	return nil
@@ -1415,13 +1430,19 @@ func (s *Server) handleThreadList(binding *runtime.State, req Request) error {
 	if strings.TrimSpace(params.CWD) == "" {
 		targetWorkspaceID = s.rt.WorkspaceID
 	}
-	sessions, err := binding.Sessions.ListForCWD(targetCWD, targetWorkspaceID, 0)
+	// A side can execute in a different worktree from its parent. Capture the
+	// catalog once and scope roots by workspace, attachments by parent id.
+	catalog, err := binding.Sessions.List(0)
 	if err != nil {
 		return s.writeResponse(req.ID, nil, err)
 	}
+	matches := session.ListWorkspaceMatcher(targetCWD, targetWorkspaceID)
 	registered := s.registeredWorkspaces()
-	for i := range sessions {
-		sessions[i] = relocatedSessionMetadata(sessions[i], registered)
+	sessions := make([]session.Session, 0)
+	for _, row := range catalog {
+		if matches(row) {
+			sessions = append(sessions, relocatedSessionMetadata(row, registered))
+		}
 	}
 	s.refreshListedSessionMetadata(binding, sessions)
 	// Agent worker sessions are persisted alongside regular conversations, but
@@ -1510,6 +1531,9 @@ func (s *Server) handleThreadList(binding *runtime.State, req Request) error {
 	}
 	s.mu.Unlock()
 
+	if err := s.attachListedSideChats(binding, catalog, entries); err != nil {
+		return s.writeResponse(req.ID, nil, err)
+	}
 	result, err := s.threadListResult(binding, entries, params.SummaryOnly)
 	return s.writeResponse(req.ID, result, err)
 }
@@ -1596,6 +1620,9 @@ func (s *Server) handleThreadListAll(binding *runtime.State, req Request) error 
 		entries[thread.ID] = entry
 	}
 	s.mu.Unlock()
+	if err := s.attachListedSideChats(binding, sessions, entries); err != nil {
+		return s.writeResponse(req.ID, nil, err)
+	}
 	result, err := s.threadListResult(binding, entries, params.SummaryOnly)
 	return s.writeResponse(req.ID, result, err)
 }
@@ -2823,6 +2850,7 @@ func (s *Server) refreshListedSessionMetadata(binding *runtime.State, sessions [
 				th.Title = metadata.Title
 				th.TitleRevision = metadata.TitleRevision
 			}
+			th.SideParentID = sideChatParent(metadata)
 			th.ArchivedAt = metadata.ArchivedAt
 			th.ArchiveReason = metadata.ArchiveReason
 			th.PinnedAt = metadata.PinnedAt

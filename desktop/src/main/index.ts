@@ -479,9 +479,9 @@ const codexPetWindowManager = new CodexPetWindowManager({
   onClose: () => {
     updateCodexPetSettings({ enabled: false });
   },
-  onJump: (threadID) => {
+  onJump: (threadID, parentID) => {
     revealMainWindow();
-    codexPetCommandRelay.jump(threadID);
+    codexPetCommandRelay.jump(threadID, parentID);
   },
   onSubmit: (text, target) => codexPetCommandRelay.submit(text, target),
   onShowApp: () => revealMainWindow(),
@@ -2088,8 +2088,11 @@ app.whenReady().then(async () => {
         return { shown: false };
       }
       const win = BrowserWindow.fromWebContents(event.sender);
-      // The in-app surface already shows the event while the window has
-      // focus; only reach out of the app when the user is elsewhere.
+      // Every Wuu window receives conversation events. Only the primary
+      // renderer delivers their desktop notice, while the app is unfocused.
+      if (params.target && ((mainWindow && win !== mainWindow) || BrowserWindow.getFocusedWindow())) {
+        return { shown: false };
+      }
       if (win && !win.isDestroyed() && win.isFocused()) {
         return { shown: false };
       }
@@ -2108,7 +2111,10 @@ app.whenReady().then(async () => {
         activeSystemNotifications.delete(notification);
       });
       notification.on("click", () => {
-        if (win && !win.isDestroyed()) {
+        if (params.target) {
+          revealMainWindow();
+          codexPetCommandRelay.jump(params.target.thread_id, params.target.parent_id);
+        } else if (win && !win.isDestroyed()) {
           if (win.isMinimized()) {
             win.restore();
           }

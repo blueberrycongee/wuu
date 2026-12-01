@@ -1,6 +1,6 @@
 import type { ApplicationEnvironmentV1 } from "../../../../packages/plugin-sdk/src/ui-environment";
-import type { ServerEvent, StreamNotice, SystemNotificationParams, TurnEventNotification, UserQuestionRequest } from "../../shared/protocol";
-import { activeThreadIDForState, serverEventShouldRefreshGit, serverEventTargetsActiveContext, threadForTab, type AppState } from "../AppState";
+import type { ConversationTarget, Thread, ServerEvent, StreamNotice, SystemNotificationParams, TurnEventNotification, UserQuestionRequest } from "../../shared/protocol";
+import { activeThreadIDForState, isUserConversationThread, serverEventShouldRefreshGit, serverEventTargetsActiveContext, threadForTab, type AppState } from "../AppState";
 import { turnTelemetryStore } from "../TurnTelemetryStore";
 import { externalAgentActivityStore } from "../ExternalAgentActivityStore";
 import { showErrorToast, showToast } from "../Toast";
@@ -13,6 +13,7 @@ export class ApplicationEventEffects {
 
   constructor(private readonly host: {
     getState: () => AppState;
+    getCachedThreads?: () => Thread[];
     getEnvironment: () => Pick<ApplicationEnvironmentV1, "scheduleStatusRefresh">;
     notify?: (input: SystemNotificationParams) => Promise<unknown>;
     reportError: (error: unknown) => void;
@@ -30,17 +31,21 @@ export class ApplicationEventEffects {
     externalAgentActivityStore.ingest(event);
     const state = this.host.getState();
     if (event.kind === "notification") {
-      if (event.message.method === "user-question/requested") {
-        const request = (event.message.params as { request?: UserQuestionRequest } | undefined)?.request;
-        const thread = request && threadForTab(state, request.thread_id);
-        if (request && !thread?.parent_id && !thread?.ephemeral) {
-          void this.notify({ title: translateCurrent("notification.questionTitle"), body: translateCurrent("notification.questionBody"), category: "question" });
-        }
-      } else if (event.message.method === "turn/completed") {
-        const params = event.message.params as { thread_id?: string } | undefined;
-        const thread = params?.thread_id && threadForTab(state, params.thread_id);
-        if (thread && !thread.parent_id && !thread.ephemeral) {
-          void this.notify({ title: translateCurrent("notification.turnCompletedTitle"), body: translateCurrent("notification.turnCompletedBody"), category: "turn_completed" });
+      const method = event.message.method;
+      if (method === "user-question/requested" || method === "turn/completed") {
+        const params = event.message.params as {
+          thread_id?: string; parent_id?: string; placement?: "side"; ephemeral?: boolean; request?: UserQuestionRequest;
+        } | undefined;
+        const question = method === "user-question/requested";
+        const id = question ? params?.request?.thread_id : params?.thread_id;
+        if (id && params) {
+          const target = this.notificationTarget(id, params, state);
+          if (target) void this.notify({
+            target,
+            title: translateCurrent(question ? "notification.questionTitle" : "notification.turnCompletedTitle"),
+            body: translateCurrent(question ? "notification.questionBody" : "notification.turnCompletedBody"),
+            category: question ? "question" : "turn_completed",
+          });
         }
       }
     }
@@ -63,6 +68,22 @@ export class ApplicationEventEffects {
     if (serverEventShouldRefreshGit(event)) {
       this.host.getEnvironment().scheduleStatusRefresh(600, { signal: this.lifetime.signal });
     }
+  }
+
+  private notificationTarget(id: string, identity: Pick<Thread, "ephemeral" | "placement" | "parent_id">, state: AppState): ConversationTarget | undefined {
+    if (!isUserConversationThread(identity)) return;
+    if (identity.placement === "side" && identity.parent_id) return { thread_id: id, parent_id: identity.parent_id };
+    const cached = this.host.getCachedThreads?.() ?? [];
+    const loaded = threadForTab(state, id) ?? cached.find(thread => thread.id === id);
+    if (loaded) {
+      if (!isUserConversationThread(loaded)) return;
+      return loaded.parent_id ? { thread_id: id, parent_id: loaded.parent_id } : { thread_id: id };
+    }
+    const parent = [state.thread, state.secondaryThread, ...state.threads, ...cached]
+      .find(thread => thread?.side_chats?.some(side => side.id === id));
+    if (parent) return { thread_id: id, parent_id: parent.id };
+    // New servers send an explicit false for known, non-ephemeral roots.
+    if (identity.ephemeral === false && !identity.parent_id && !identity.placement) return { thread_id: id };
   }
 
   private showEngineNotice(params: TurnEventNotification | undefined, state: AppState): void {

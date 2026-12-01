@@ -37,14 +37,14 @@ import type { ApplicationPreviewActionMapV1 } from "../../../../packages/plugin-
 import type { ApplicationSettingsActionMapV1 } from "../../../../packages/plugin-sdk/src/application-settings";
 import type { SetStateAction } from "react";
 import type { ApplicationActionMapV1, ApplicationServiceV1, ApplicationSnapshotV1 } from "../../../../packages/plugin-sdk/src/ui";
-import type { DesktopAutoArchiveDays, DesktopPreferences, InitializeResult, PopOutInitResult, RestartRecoveryItem, ServerEvent, Thread } from "../../shared/protocol";
+import type { DesktopAutoArchiveDays, DesktopPreferences, InitializeResult, PopOutInitResult, RestartRecoveryItem, RuntimeContext, ServerEvent, Thread } from "../../shared/protocol";
 import { autoArchiveCandidates } from "../AutoArchive";
 import { MESSAGE_FLOW_FONT_SIZE_RANGE } from "../../shared/protocol";
-import { isThreadUnread, workspaceNameForContext, workspacePanelContext, createThreadSessionTab, mergeSidebarThread, activeSessionTab, summarizeThreadsForSidebar, threadForTab, activeThreadForState, activeThreadIDForState, resolveThreadRuntimeContext, sameRuntimeContext, reconcileResumedThreadTurns, handleStreamingNotification, initialState, isThreadRunning, reduceServerEvent,
+import { workspaceNameForContext, workspacePanelContext, createThreadSessionTab, mergeSidebarThread, activeSessionTab, summarizeThreadsForSidebar, threadForTab, activeThreadForState, activeThreadIDForState, resolveThreadRuntimeContext, sameRuntimeContext, reconcileResumedThreadTurns, handleStreamingNotification, sideChatChange, reduceSideChatChange, markThreadTurnsViewed, initialState, isThreadRunning, reduceServerEvent,
   serverEventTargetsActiveContext, isCoalescedBackgroundThreadEvent, threadBelongsToWorkspace, upsertThread, requireThread, upsertTurn, updateTurnItem, updateThreadByID, withLoadedRuntimeSessionTab, captureComposerDrafts, persistComposerDrafts, cloneSessionTabDraft, composerDraftHasContent, emptyComposerDraft, threadSessionTabID, createDraftSessionTab, ensureSessionTab, sessionTabLabel, type ComposerDraftState, type SessionTab, type AppState } from "../AppState";
 import { loadPopOutRuntime, loadRuntime, loadRuntimeConfiguration, selectRuntimeContext, loadRuntimeRestore, applyRuntimeRestore, type LoadedRuntimeState } from "../RuntimeLoadState";
 import { readComposerDraftRecovery, sameRecoveryContext } from "../ComposerDraftRecovery";
-import { readThreadReadState } from "../ThreadReadState";
+import { readThreadReadState, writeThreadReadState } from "../ThreadReadState";
 import { subscribeServerEvents } from "../ServerEvents";
 import { streamTextKey, streamTextStore } from "../StreamText";
 import { getActiveLocale, translateCurrent } from "../i18n";
@@ -142,32 +142,68 @@ export class ApplicationController implements HostApplicationService {
     return this.desktopOwner ??= new ApplicationDesktop(window.wuu.popOutInit?.().kind ? undefined : {
       getPetState: () => {
         const state = this.state;
-        const unreadThreadIDs = new Set([state.thread, state.secondaryThread, ...state.threads]
-          .filter((thread): thread is Thread => Boolean(thread && isThreadUnread(thread, state.lastViewedTurnByThreadID[thread.id])))
-          .map(thread => thread.id));
+        const cached = Object.values(this.sidebarCache.getSnapshot().workspaceThreadsByWorkspaceID).flat();
+        const threads = [...state.sideThreads, ...state.threads, ...cached];
         const waitingThreadIDs = new Set(this.applicationConversationActions.getSnapshot().questions.filter(request => request.mode !== "offer").map(request => request.thread_id));
         return { ready: Boolean(this.consumers && state.initialized && state.activeContext), feed: {
-          hints: deriveActiveSessionHints({ thread: state.thread, secondaryThread: state.secondaryThread, threads: state.threads, unreadThreadIDs, waitingThreadIDs }),
+          hints: deriveActiveSessionHints({ thread: state.thread, secondaryThread: state.secondaryThread, threads, lastViewedTurnByThreadID: state.lastViewedTurnByThreadID, waitingThreadIDs }),
           workspace: state.activeContext ? { context: state.activeContext, name: workspaceNameForContext(state.activeContext, state.projects) } : undefined,
         } };
       },
-      jumpToThread: async threadId => {
-        const signal = this.lifetime?.signal;
-        await this.applicationNavigation.invoke("navigation.show-native", {}, signal);
-        await this.invoke("thread.activate", { threadId }, { signal });
-      },
+      jumpToThread: (id, parentID) => this.jumpToConversation(id, parentID),
       submitPetText: (text, target) => this.submitPetText(text, target),
     });
   }
   createDesktopScope(signal: AbortSignal) {
     return this.applicationDesktop.createScope(signal);
   }
+  private async jumpToConversation(id: string, parentID?: string): Promise<void> {
+    const signal = this.lifetime?.signal;
+    let target = id;
+    let side: string | undefined;
+    let context: RuntimeContext | undefined;
+    if (parentID) {
+      // Clicks may outlive promotion, deletion or a renderer restart.
+      const { threads } = await window.wuu.listAllThreads();
+      signal?.throwIfAborted();
+      const promoted = threads.find(thread => thread.id === id);
+      const parent = threads.find(thread => thread.id === parentID);
+      const destination = promoted ?? parent;
+      if (!destination) return;
+      if (!promoted && parent && (parent.side_chats === undefined || parent.side_chats.some(chat => chat.id === id))) side = id;
+      target = destination.id;
+      context = resolveThreadRuntimeContext(destination, this.state.projects);
+    }
+    this.setSettings(false);
+    await this.applicationNavigation.invoke("navigation.show-native", {}, signal);
+    if (context && !sameRuntimeContext(context, this.state.activeContext)) {
+      await Promise.all([
+        this.navigationActions(signal).threads.selectContextThread(context, target),
+        this.applicationNavigation.invoke("navigation.reveal-region", { region: "primary" }, signal),
+      ]);
+    } else {
+      await this.invoke("thread.activate", { threadId: target }, { signal });
+    }
+    if (side && activeThreadForState(this.state)?.id === target) {
+      await this.applicationSideConversation.invoke("side.open", { parentThreadId: target, threadId: side }, signal);
+    }
+  }
   private async submitPetText(text: string, target: ApplicationDesktopPetTargetV1): Promise<boolean> {
     const message = createComposerMessage(text, [], []);
     if (!message || !this.consumers) return false;
     const signal = this.lifetime!.signal;
     if ("thread_id" in target) {
-      const thread = threadForTab(this.state, target.thread_id);
+      let thread = threadForTab(this.state, target.thread_id);
+      if (!thread) {
+        const cached = Object.values(this.sidebarCache.getSnapshot().workspaceThreadsByWorkspaceID).flat();
+        const parent = [this.state.thread, this.state.secondaryThread, ...this.state.threads, ...cached]
+          .find(root => root?.side_chats?.some(side => side.id === target.thread_id));
+        if (!parent) return false;
+        const result = await window.wuu.resumeThread(target.thread_id);
+        signal.throwIfAborted();
+        if (result.thread?.id !== target.thread_id || result.thread.parent_id !== parent.id || result.thread.placement !== "side") return false;
+        thread = result.thread;
+      }
       return Boolean(thread && !thread.read_only && await this.applicationSubmission.submitBackground(message, thread, resolveThreadRuntimeContext(thread, this.state.projects)));
     }
     const { context, params } = await this.applicationComposerRuntime.getWorkspaceSubmissionRuntime(target.workspace);
@@ -203,6 +239,17 @@ export class ApplicationController implements HostApplicationService {
     source: AppState["turnStreamStatus"];
     projected: ApplicationSnapshotV1["conversationWorkspace"]["turnStreamStatus"];
   };
+  private markVisibleSideViewed(state: AppState): AppState {
+    if (!this.previewVisible) return state;
+    const parentID = activeThreadIDForState(state);
+    if (!parentID) return state;
+    const preview = this.applicationPreview.getSnapshot(parentID);
+    if (preview.conversationSelected) return state;
+    const tab = preview.tabs.find(tab => tab.id === preview.activeTabId);
+    if (tab?.kind !== "side-chat" || tab.parentThreadID !== parentID || !tab.threadID) return state;
+    return markThreadTurnsViewed(state, tab.threadID);
+  }
+
   private previewVisible = false;
   private previewVisibilityOwner?: { signal?: AbortSignal };
   private clearPreviewVisibility?: () => void;
@@ -216,6 +263,7 @@ export class ApplicationController implements HostApplicationService {
     const owner = { signal };
     this.previewVisibilityOwner = owner;
     this.previewVisible = true;
+    this.updateState(state => this.markVisibleSideViewed(state));
     const clear = () => {
       signal?.removeEventListener("abort", clear);
       if (this.previewVisibilityOwner !== owner) return;
@@ -589,7 +637,11 @@ export class ApplicationController implements HostApplicationService {
       getPendingDraftTabIds: () => this.submissionOwner?.getPendingDraftTabIds() ?? [],
     });
     this.applicationPreview = new ApplicationPreview({ artifacts: () => this.artifacts, getThreads: () => [this.state.thread, this.state.secondaryThread, ...this.state.threads, ...this.state.sideThreads]
-      .filter((thread): thread is Thread => Boolean(thread)), changed: () => this.publish(),
+      .filter((thread): thread is Thread => Boolean(thread)), changed: () => {
+        const previous = this.state;
+        this.updateState(state => this.markVisibleSideViewed(state));
+        if (previous === this.state) this.publish();
+      },
       closeSideChat: tab => this.updateState(state => ({ ...state,
         sideThreads: tab.threadID ? state.sideThreads.filter(thread => thread.id !== tab.threadID) : state.sideThreads,
         sessionTabs: state.sessionTabs.filter(owner => owner.id !== (tab.threadID ? threadSessionTabID(tab.threadID) : tab.id)) })) });
@@ -620,7 +672,8 @@ export class ApplicationController implements HostApplicationService {
       ? { ...carry, draft: cloneSessionTabDraft(source) } : undefined } : intent;
     // Carry navigation metadata, not conversation histories, across writer replacement.
     const sidebarThreads: Thread[] = this.applicationNavigation.getSnapshot().threads.map(thread => ({
-      ...thread, turns: thread.turns.map(turn => ({ ...turn, items: [], items_view: "conversation" as const })), child_agents: undefined,
+      ...thread, side_chats: thread.side_chats?.map(side => ({ ...side })),
+      turns: thread.turns.map(turn => ({ ...turn, items: [], items_view: "conversation" as const })), child_agents: undefined,
       worktree: thread.worktree && { ...thread.worktree, changed_files: thread.worktree.changed_files && [...thread.worktree.changed_files] },
     }));
     return { state, sidebarThreads, settings: { ...this.settings }, preview: this.preview, navigationIntent: this.navigationIntent, presentationIntent };
@@ -717,6 +770,8 @@ export class ApplicationController implements HostApplicationService {
         && (tab.prompt !== previous.prompt || tab.images !== previous.images || tab.files !== previous.files || tab.selections !== previous.selections)) this.reviseDraft(tab.id);
     }
     for (const id of this.draftRevisions.keys()) if (!next.sessionTabs.some(tab => tab.id === id)) this.draftRevisions.delete(id);
+    next = this.markVisibleSideViewed(next);
+    if (next.lastViewedTurnByThreadID !== this.state.lastViewedTurnByThreadID) writeThreadReadState(next.lastViewedTurnByThreadID);
     this.state = next;
     this.onboardingOwner?.notifyChanged();
     this.environmentOwner?.notifyChanged();
@@ -735,6 +790,7 @@ export class ApplicationController implements HostApplicationService {
       this.lifetime = new AbortController();
       const notify = window.wuu?.showSystemNotification?.bind(window.wuu);
       this.eventEffects = new ApplicationEventEffects({ getState: () => this.state, getEnvironment: () => this.environment,
+        getCachedThreads: () => Object.values(this.sidebarCache.getSnapshot().workspaceThreadsByWorkspaceID).flat(),
         notify, reportError: error => console.error("Application event notification failed", error) });
       this.subscriptions = [subscribeWorkspaceBrowserNavigation(() => this.publish()), subscribeServerEvents(event => this.receive(event)), this.applicationNavigation.start(), this.applicationConversationActions.start(), this.applicationSearch.start(),
         observeAppearance(() => this.publish()), observeAppliedTheme(() => this.publish())];
@@ -763,13 +819,7 @@ export class ApplicationController implements HostApplicationService {
       }
       this.syncActivities();
       const restore = window.wuu?.onRuntimeRestore?.(async () => {
-        const signal = this.lifetime!.signal;
-        const restored = await loadRuntimeRestore(this.state);
-        signal.throwIfAborted();
-        this.updateState(state => ({
-          ...applyRuntimeRestore(state, restored),
-          runtimeConnectionGeneration: (state.runtimeConnectionGeneration ?? 0) + 1,
-        }));
+        await this.restoreRuntime(this.lifetime!.signal, true);
         void this.applicationConversationActions.refreshQuestions().catch(() => undefined);
       });
       if (restore) this.subscriptions.push(restore);
@@ -892,6 +942,19 @@ export class ApplicationController implements HostApplicationService {
     return this.load;
   }
 
+  private async restoreRuntime(signal?: AbortSignal, reconnect = false): Promise<void> {
+    const restoreTabs = this.applicationPreview.captureSideChatRestore();
+    const requested = this.sidebarCache.getSnapshot().workspaceThreadsByWorkspaceID;
+    const restored = await loadRuntimeRestore(this.state);
+    signal?.throwIfAborted();
+    this.updateState(state => {
+      const next = applyRuntimeRestore(state, restored);
+      return reconnect ? { ...next, runtimeConnectionGeneration: (state.runtimeConnectionGeneration ?? 0) + 1 } : next;
+    });
+    this.sidebarCache.cacheSidebarThreads(this.state.threads, { projects: requested });
+    restoreTabs(this.state.threads);
+  }
+
   private async refreshRestartRecovery(): Promise<void> {
     if (!window.wuu.listRestartRecovery || this.recoveryLoading || this.recoveryResolving) return;
     this.recoveryLoading = true;
@@ -927,8 +990,15 @@ export class ApplicationController implements HostApplicationService {
     this.sidebarCache.syncSidebarServerEvent(event);
     this.pendingComposer.syncPendingComposerMessagesFromServerEvent(event);
     this.submissionOwner?.receive(event);
-    if (!serverEventTargetsActiveContext(event, this.state)) return;
-    const handling = handleStreamingNotification(event, this.state);
+    const handling = serverEventTargetsActiveContext(event, this.state)
+      ? handleStreamingNotification(event, this.state) : "skip";
+    if (handling === "skip") {
+      // A closed side tab can belong to a loaded parent even when its execution
+      // host differs from the selected workspace. Route only its structural data.
+      const change = event.kind === "notification" && sideChatChange(event.message);
+      if (change) this.updateState(state => reduceSideChatChange(state, change));
+      return;
+    }
     if (handling === "stream") {
       // Snapshot readers receive coalesced live text without forcing the default
       // shell's structural state to update for every token.
@@ -947,7 +1017,6 @@ export class ApplicationController implements HostApplicationService {
       }
       return;
     }
-    if (handling === "skip") return;
     if (isCoalescedBackgroundThreadEvent(event, this.state)) {
       this.pendingEvents.push(event);
       this.eventTimer ??= setTimeout(() => this.flushBackgroundEvents(), 150);
@@ -1887,10 +1956,7 @@ export class ApplicationController implements HostApplicationService {
         this.publish(); return;
       }
       case "preview.close": this.preview = null; this.publish(); return;
-      case "runtime.refresh": {
-        const restored = await loadRuntimeRestore(this.state);
-        signal?.throwIfAborted(); this.updateState(state => applyRuntimeRestore(state, restored)); return;
-      }
+      case "runtime.refresh": await this.restoreRuntime(signal); return;
       default: throw new Error(`Unknown application action: ${action}`);
     }
   }

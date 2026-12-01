@@ -15,6 +15,8 @@ import type {
 } from "../shared/protocol";
 import {
   initialState,
+  sideChatChange,
+  applySideChatChange,
   mergeSidebarThread,
   reconcileSidebarThreadList,
   reduceNotification,
@@ -341,12 +343,17 @@ export function createSidebarThreadCache(getProjects: () => DesktopProject[], se
   }
 
   function syncSidebarServerEvent(event: ServerEvent): void {
-    if (
-      event.kind !== "notification" ||
-      !SIDEBAR_THREAD_LIFECYCLE_METHODS.has(event.message.method)
-    ) {
-      return;
+    if (event.kind !== "notification") return;
+    const change = sideChatChange(event.message);
+    if (change) {
+      // Once a promotion is visible, older in-flight events cannot reattach it.
+      const promoted = change.patch && Object.values(workspaceThreadsByWorkspaceID)
+        .some(rows => rows.some(row => row.id === change.id));
+      if (!promoted) patchCachedSidebarThread(change.parentID, parent => applySideChatChange(parent, change));
+      // Promotion also admits the former side chat as a root in its own workspace.
+      if (!promoted && (!isRecord(event.message.params) || !event.message.params.previous_parent_id)) return;
     }
+    if (!SIDEBAR_THREAD_LIFECYCLE_METHODS.has(event.message.method)) return;
     const params = event.message.params;
     const record = isRecord(params) ? params : undefined;
     const incomingThread = threadFromRecord(recordValue(record, "thread"));
