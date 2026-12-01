@@ -3,6 +3,7 @@
 // (hover toolbar, composer: new conversation, reply, failure, blocked
 // reply, keyboard), cursor following, sizes, themes, and edge layouts.
 // Writes screenshots, a contact sheet, and results.json for review.
+import { requireForeground } from "./e2e-quiet.cjs";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,8 @@ import { CodexPetWindowManager, codexPetBoundsForLayout, codexPetRenderedSpriteF
 import { setMainLocale } from "../src/main/i18n";
 import { registerRenderableFileProtocol, registerRenderableFileScheme } from "../src/main/renderableFileProtocol";
 import { renderableFileURL } from "../src/main/renderableFileURLs";
+
+requireForeground("native focus across browser views");
 
 const artifacts = process.env.WUU_CODEX_PET_E2E_ARTIFACTS ?? join(__dirname, "..", "out", "e2e", "codex-pet");
 const scratch = mkdtempSync(join(tmpdir(), "wuu-codex-pet-e2e-"));

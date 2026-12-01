@@ -2,6 +2,7 @@
 // the same profile while an ID-less provider response is still streaming.
 // Prerequisites: npm run build:core && npm run build:renderer, or a running dev
 // renderer supplied as WUU_TEST_RENDERER_URL. No live account or user data.
+const { quiet } = require("./e2e-quiet.cjs");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -58,7 +59,7 @@ async function launch() {
   const executable = process.env.WUU_TEST_ELECTRON || path.join(root, 'desktop/build/dev-host/Wuu Dev.app/Contents/MacOS/Electron');
   const debugPort = Number(process.env.WUU_ORDER_DEBUG_PORT || 9453);
   const log = fs.openSync(path.join(run, `client-${report.pids.length}.log`), 'a');
-  child = spawn(executable, [path.join(root, 'desktop'), `--user-data-dir=${path.join(run, 'profile')}`, `--remote-debugging-port=${debugPort}`], { cwd: root, stdio: ['ignore', log, log], env: { ...process.env, NODE_ENV: 'development', WUU_HOME: home, WUU_SOURCE_ROOT: root, WUU_DESKTOP_CORE: path.join(root, 'desktop/build/bin/wuu-core'), ELECTRON_RENDERER_URL: process.env.WUU_TEST_RENDERER_URL || '' } });
+  child = spawn(executable, [path.join(root, 'desktop'), `--user-data-dir=${path.join(run, 'profile')}`, `--remote-debugging-port=${debugPort}`], { cwd: root, stdio: ['ignore', log, log], env: { ...process.env, WUU_E2E_QUIET: quiet ? "1" : "0", NODE_ENV: 'development', WUU_HOME: home, WUU_SOURCE_ROOT: root, WUU_DESKTOP_CORE: path.join(root, 'desktop/build/bin/wuu-core'), ELECTRON_RENDERER_URL: process.env.WUU_TEST_RENDERER_URL || '' } });
   fs.closeSync(log); report.pids.push(child.pid);
   connection = await connect(debugPort);
   await connection.call('Page.bringToFront');

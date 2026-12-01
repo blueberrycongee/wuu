@@ -1,7 +1,8 @@
+const { testElectron, visible } = require("./e2e-quiet.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = testElectron();
 
 const desktopRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(desktopRoot, "..");
@@ -12,7 +13,6 @@ const userData = path.join(desktopRoot, "out", "e2e", "sidebar-resize-user-data"
 const disableStorage = process.env.WUU_SIDEBAR_RESIZE_DISABLE_STORAGE === "true";
 const disableBackdrop = process.env.WUU_SIDEBAR_RESIZE_DISABLE_BACKDROP === "true";
 const disableGpu = process.env.WUU_E2E_DISABLE_GPU === "true";
-const visible = process.env.WUU_E2E_VISIBLE === "true";
 
 process.env.WUU_RESIZE_E2E_CWD = repoRoot;
 fs.rmSync(userData, { recursive: true, force: true });

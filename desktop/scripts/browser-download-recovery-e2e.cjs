@@ -25,7 +25,7 @@ if (typeof electron === 'string') {
     }
   } finally { fs.rmSync(fixture, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 } else {
-  const { app, BrowserWindow } = electron;
+  const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron(electron);
   const fixture = process.env.WUU_DOWNLOAD_RECOVERY_FIXTURE;
   app.on('window-all-closed', () => {});
   app.setPath('userData', path.join(fixture, 'profile'));

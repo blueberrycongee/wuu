@@ -1,4 +1,5 @@
 // Real Electron views and fixed local pages; no user profile or macOS desktop.
+require("./e2e-quiet.cjs").requireForeground("native focus across browser views");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

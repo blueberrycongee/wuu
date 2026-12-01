@@ -3,10 +3,13 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { app, BrowserWindow, session } from "electron";
+import electron from "electron";
+import { testElectron } from "./e2e-quiet.cjs";
 import { BrowserExtensionManager } from "../src/main/browserExtensions";
 import { BrowserExtensionWindows } from "../src/main/browserExtensionWindows";
 import { installBrowserSessionHandlers, type BrowserHostCoordinator } from "../src/main/browserHostWindows";
+
+const { app, BrowserWindow, session } = testElectron(electron);
 
 const profile = mkdtempSync(join(tmpdir(), "wuu-extension-options-"));
 const artifacts = process.env.WUU_EXTENSION_OPTIONS_ARTIFACTS ?? "/tmp/wuu-extension-options-e2e";

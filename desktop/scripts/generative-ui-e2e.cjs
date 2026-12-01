@@ -1,6 +1,9 @@
 // Runs the real bundled TypeScript runtime, then feeds its result through Wuu's real
 // artifact collector, plugin lifecycle, renderer and storage adapter in Electron.
 // No inference service, account, API key, or user Wuu data is used.
+if (process.env.WUU_GENUI_PREPARE_ONLY !== "1") {
+  require("./e2e-quiet.cjs").requireForeground("native keyboard focus and input routing");
+}
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

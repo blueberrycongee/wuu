@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, BrowserWindow, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 const { attachComposerFiles } = require("./composer-attachment-e2e.cjs");
 const root = path.resolve(__dirname, "..");
 const output = process.env.WUU_ATTACHMENT_E2E_OUTPUT || path.join(root, "out/e2e/attachment-retry");
@@ -47,7 +47,7 @@ async function start() {
   if (win) win.destroy();
   submissions = [];
   rejectNextSubmission = false;
-  win = new BrowserWindow({ width: 1200, height: 820, show: true,
+  win = new BrowserWindow({ width: 1200, height: 820,
     ...(process.platform === "linux" ? { frame: false, autoHideMenuBar: true } : {}),
     webPreferences: { preload: path.join(__dirname, "resize-e2e-preload.cjs"), contextIsolation: true,
       nodeIntegration: false, sandbox: false, backgroundThrottling: false } });

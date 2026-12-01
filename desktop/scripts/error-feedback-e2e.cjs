@@ -21,7 +21,7 @@ if (process.argv.includes("--build-only")) {
   fs.rmSync(temp, { recursive: true, force: true });
   process.exit(0);
 }
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 app.setPath("userData", path.join(temp, "profile"));
 const report = { status: "running", kind: "production-component fixture", platform: process.platform,
   versions: process.versions, checks: [], samples: [], screenshots: [], errors: [], recoveryInteractions: [],
@@ -58,7 +58,7 @@ async function capture(name) {
 const present = selector => evaluate(selector => Boolean(document.querySelector(selector)), selector);
 async function run() {
   await app.whenReady();
-  win = new BrowserWindow({ width: 1280, height: 900, show: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  win = new BrowserWindow({ width: 1280, height: 900, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.webContents.on("console-message", event => { if (event.level === "error") report.errors.push(event.message); });
   await win.loadFile(path.join(temp, "index.html"));
   win.webContents.setBackgroundThrottling(false);

@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow } = require("../../../desktop/scripts/e2e-quiet.cjs").testElectron();
 const { readFile, writeFile, appendFile } = require('node:fs/promises');
 const { join } = require('node:path');
 const assert = require('node:assert/strict');
@@ -43,7 +43,7 @@ const screenshot = async (name) => {
 (async () => {
   await trace(`launch ${JSON.stringify(process.argv)}`);
   await app.whenReady();
-  window = new BrowserWindow({ width: 1440, height: 1000, show: true, webPreferences: { contextIsolation: true, nodeIntegration: false } });
+  window = new BrowserWindow({ width: 1440, height: 1000, webPreferences: { contextIsolation: true, nodeIntegration: false } });
   window.webContents.on('console-message', (_event, level, message) => { if (level >= 3) report.errors.push(message); });
   await trace(`load ${url}`);
   await window.loadURL(url);

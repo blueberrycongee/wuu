@@ -1,3 +1,4 @@
+import { requireForeground } from "./e2e-quiet.cjs";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -5,6 +6,8 @@ import { app, BrowserWindow, dialog, WebContentsView } from "electron";
 import { WebWorkspaceHost } from "../src/main/webWorkspaceHost";
 import { WebWorkspaceLibrary } from "../src/main/webWorkspaceLibrary";
 import { WEB_WORKSPACE_RIBBON_ID as id } from "../src/shared/webWorkspace";
+
+requireForeground("native focus across browser views");
 
 // Failure cases: chosen zoom resets, same-origin tabs overwrite each other,
 // startup eagerly loads background pages, or cookies/pin/order disappear.

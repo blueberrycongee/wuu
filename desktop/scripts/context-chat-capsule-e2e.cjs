@@ -3,6 +3,7 @@
 // Workbench intentionally disables the floating chat (5c83a1a3). Verify that
 // shipping contract here; enabled native capsule mechanics remain covered by
 // browser-ribbon-e2e.cjs, without turning the feature back on for this test.
+require("./e2e-quiet.cjs").requireForeground("native window ordering and composed screen capture");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

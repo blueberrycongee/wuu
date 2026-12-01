@@ -10,7 +10,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const desktopRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(desktopRoot, "..");
@@ -46,7 +46,7 @@ function chunk(index) {
 async function run() {
   assert.ok(fs.existsSync(rendererHtml), "Renderer build is missing. Run npm run build first.");
   const win = new BrowserWindow({
-    width: 1100, height: 820, show: true,
+    width: 1100, height: 820,
     webPreferences: { contextIsolation: true, nodeIntegration: false, preload, sandbox: false, backgroundThrottling: false },
   });
   win.webContents.on("render-process-gone", (_event, details) => fail(new Error(`Renderer exited: ${details.reason}`)));

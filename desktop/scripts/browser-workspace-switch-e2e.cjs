@@ -1,5 +1,6 @@
 // Actual shipping shell/core and real Electron mouse events. Capture every
 // guest visibility transition as well as continuous composed-window video.
+require("./e2e-quiet.cjs").requireForeground("native window ordering and composed screen capture");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

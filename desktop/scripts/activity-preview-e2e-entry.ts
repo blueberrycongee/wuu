@@ -1,6 +1,7 @@
 // Production Electron preview shell and content adapters, isolated browser
 // pages, and a real subprocess producing synthetic native frames. This does
 // not establish native macOS capture, input, permissions, or packaged behavior.
+import { requireForeground } from "./e2e-quiet.cjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,6 +17,8 @@ import { NativePiPContent } from "../src/main/nativePiPContent";
 import { ObservationCoordinator } from "../src/main/cuaActivityWindows";
 import { BrowserHostCoordinator, defaultBrowserHostDeps, type BrowserHostWindowHandle, type BrowserViewHandle } from "../src/main/browserHostWindows";
 import type { WindowRegistry } from "../src/main/windowRegistry";
+
+requireForeground("native window ordering and composed screen capture");
 
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const output = process.env.WUU_ACTIVITY_PREVIEW_OUTPUT ?? join(desktop, "out", "activity-preview");

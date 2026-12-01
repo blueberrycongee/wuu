@@ -8,7 +8,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const root = path.resolve(__dirname, "..");
 const rounds = Number(process.env.WUU_PERF_ROUNDS || 30);
@@ -51,7 +51,7 @@ function hottest(cpu) {
 }
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1380, height: 860, show: true, webPreferences: {
+  const win = new BrowserWindow({ width: 1380, height: 860, webPreferences: {
     preload: path.join(__dirname, "streaming-e2e-preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: false,
   } });
   const cdp = win.webContents.debugger;

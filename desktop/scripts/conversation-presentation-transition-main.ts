@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { app, BrowserWindow, ipcMain } from 'electron';
+import { requireForeground } from "./e2e-quiet.cjs";
 import { PresentationFrameCapture } from '../src/main/presentationFrame';
 import { writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+
+requireForeground("native hit-testing and pixel-exact presentation transitions");
 const fixture = process.env.WUU_CONVERSATION_TRANSITION_FIXTURE!;
 const output = process.env.WUU_CONVERSATION_TRANSITION_OUTPUT!;
 assert(fixture && output, 'Run through conversation-presentation-transition-e2e.cjs');

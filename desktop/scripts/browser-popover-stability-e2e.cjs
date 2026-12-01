@@ -1,6 +1,7 @@
 // Native boundary failure cases: resize loses text focus/selection; suggestion
 // relayout steals address focus; repeated open/close reloads or hides the page.
 // Full-shell toolbar interactions live in browser-daily-use-e2e.cjs.
+require("./e2e-quiet.cjs").requireForeground("native focus across browser views");
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const root = path.resolve(__dirname,'..');
 const output = path.resolve(process.env.WUU_POPOVER_STABILITY_OUTPUT || path.join(root,'out/e2e/browser-popover-stability'));

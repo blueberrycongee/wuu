@@ -27,7 +27,7 @@ if (typeof electron === 'string') {
     assert.equal(JSON.parse(fs.readFileSync(path.join(output, 'report.json'), 'utf8')).status, 'passed');
   } finally { fs.rmSync(fixture, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 } else {
-  const { app, BrowserWindow, ipcMain } = electron;
+  const { app, BrowserWindow, ipcMain } = require("./e2e-quiet.cjs").testElectron(electron);
   const fixture = process.env.WUU_LIBRARY_EDIT_FIXTURE;
   app.on('window-all-closed', () => {});
   app.setPath('userData', path.join(fixture, 'profile'));

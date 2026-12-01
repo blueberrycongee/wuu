@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const desktopRoot = path.resolve(__dirname, "..");
 const output = path.join(desktopRoot, "out", "codex-command-e2e");
@@ -47,7 +47,7 @@ async function settle(win) {
 }
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1200, height: 960, show: true, webPreferences: {
+  const win = new BrowserWindow({ width: 1200, height: 960, webPreferences: {
     preload: path.join(__dirname, "streaming-e2e-preload.cjs"),
     contextIsolation: true, nodeIntegration: false, sandbox: false,
   } });

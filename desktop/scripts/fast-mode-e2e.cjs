@@ -9,7 +9,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 const desktop = path.resolve(__dirname, '..');
 const output = process.env.WUU_FAST_OUTPUT || path.join(desktop, 'out/fast-mode-e2e');
 fs.mkdirSync(output, { recursive: true });

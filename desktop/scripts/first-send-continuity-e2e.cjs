@@ -2,6 +2,7 @@
 // Run after building desktop/out, with WUU_DESKTOP_CORE identifying the core.
 // WUU_FIRST_SEND_ORDER=event-first|ack-first|rejected; one fresh home per run.
 // WUU_FIRST_SEND_DESKTOP may identify a frozen pre-fix desktop for RED evidence.
+require("./e2e-quiet.cjs").requireForeground("native keyboard focus and input routing");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

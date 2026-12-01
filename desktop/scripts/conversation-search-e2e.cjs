@@ -12,7 +12,7 @@ const { spawnSync } = require('node:child_process');
 const createSessionFixture = require('./session-fixture.cjs');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { app, ipcMain } = require('electron');
+const { app, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(__dirname, '..');
 const output = path.resolve(process.env.WUU_SEARCH_OUTPUT || path.join(desktop, '../.amp/in/artifacts/conversation-search'));

@@ -1,5 +1,5 @@
 // Actual App settings navigation and shipped Personal entry; synthetic transport.
-const {app,BrowserWindow}=require('electron');
+const {app,BrowserWindow}=require("./e2e-quiet.cjs").testElectron();
 const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
 const output=path.resolve(process.env.WUU_PERSONAL_SETTINGS_OUTPUT || path.join(__dirname,'../out/personal-settings-e2e'));fs.mkdirSync(output,{recursive:true});
 app.setPath('userData',fs.mkdtempSync(path.join(output,'profile-')));

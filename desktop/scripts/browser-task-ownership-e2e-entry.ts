@@ -2,6 +2,7 @@
 // Chromium pages. A local model supplies deterministic tool calls. The takeover
 // case holds the result of an actual CDP geometry read to exercise its async
 // boundary without replacing the browser or fabricating a command response.
+import { requireForeground } from "./e2e-quiet.cjs";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
@@ -21,6 +22,8 @@ import {
   APP_SERVER_PROTOCOL_VERSION, BROWSER_REVERSE_RPC_METHODS,
   type ActivitySession, type RuntimeContext, type ServerEvent, type Thread,
 } from "../src/shared/protocol";
+
+requireForeground("native focus across browser views");
 
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const output = process.env.WUU_BROWSER_OWNERSHIP_OUTPUT ?? join(desktop, "out", "browser-task-ownership");

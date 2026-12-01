@@ -1,8 +1,9 @@
+const { testElectron, visible } = require("./e2e-quiet.cjs");
 const { attachComposerFiles } = require("./composer-attachment-e2e.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = testElectron();
 
 const desktopRoot = path.resolve(__dirname, "..");
 app.setPath("userData", fs.mkdtempSync(path.join(desktopRoot, "out", "composer-height-e2e-")));
@@ -11,7 +12,7 @@ app.whenReady().then(run).catch((error) => { console.error(error); app.exit(1); 
 
 async function run() {
   const win = new BrowserWindow({
-    width: 1200, height: 820, show: process.env.WUU_E2E_VISIBLE === "true",
+    width: 1200, height: 820, show: visible,
     webPreferences: {
       preload: path.join(__dirname, "resize-e2e-preload.cjs"),
       contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false,

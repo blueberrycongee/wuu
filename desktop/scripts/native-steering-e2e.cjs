@@ -5,7 +5,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, BrowserWindow, ipcMain, clipboard } = require("electron");
+const { app, BrowserWindow, ipcMain, clipboard } = require("./e2e-quiet.cjs").testElectron();
 const root = path.resolve(__dirname, "..");
 const output = process.env.WUU_STEER_UI_OUTPUT || path.join(root, "out/e2e/native-steering");
 const renderer = process.env.WUU_E2E_RENDERER || path.join(root, "out/renderer/index.html");
@@ -45,7 +45,7 @@ app.whenReady().then(async () => {
     process.env.WUU_STEER_UI_THEME = config.theme;
     process.env.WUU_STEER_UI_SIZE = String(config.size);
     process.env.WUU_STEER_UI_LANGUAGE = config.language;
-    win = new BrowserWindow({ width: config.width, height: 900, show: true, frame: false, autoHideMenuBar: true, webPreferences: {
+    win = new BrowserWindow({ width: config.width, height: 900, frame: false, autoHideMenuBar: true, webPreferences: {
       preload: path.join(__dirname, "resize-e2e-preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false,
     } });
     win.webContents.on("console-message", ({ level, message }) => { if (level === "error") state.errors.push(message); });

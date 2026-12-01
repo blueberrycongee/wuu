@@ -14,7 +14,7 @@ if (!process.versions.electron) {
     } finally { vite.kill(); }
   })().catch(error => { console.error(error); process.exitCode = 1; vite.kill(); });
 } else {
-  const { app, BrowserWindow } = require('electron');
+  const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
   app.whenReady().then(async () => {
     const win = new BrowserWindow({ width: 1000, height: 720, webPreferences: { sandbox: true } });
     const errors = [];

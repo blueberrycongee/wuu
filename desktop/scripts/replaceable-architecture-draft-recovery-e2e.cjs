@@ -6,7 +6,7 @@ const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
 const { pathToFileURL } = require('node:url');
-const { app, ipcMain } = require('electron');
+const { app, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 if (process.platform !== 'linux' || !process.env.WUU_E2E_SOURCE_COMMIT) throw new Error('Use the isolated Linux runner with source provenance.');
 const desktop = path.resolve(__dirname, '..');
 const output = process.env.WUU_REPLACEABLE_UI_OUTPUT || '/evidence/draft-recovery';

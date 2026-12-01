@@ -1,7 +1,8 @@
+const { testElectron, visible } = require("./e2e-quiet.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = testElectron();
 
 const desktopRoot = path.resolve(__dirname, "..");
 const userData = fs.mkdtempSync(path.join(desktopRoot, "out", "session-width-e2e-"));
@@ -17,7 +18,7 @@ async function run() {
   const win = new BrowserWindow({
     width: 1380,
     height: 860,
-    show: process.env.WUU_E2E_VISIBLE === "true",
+    show: visible,
     webPreferences: {
       preload: path.join(__dirname, "resize-e2e-preload.cjs"),
       contextIsolation: true,

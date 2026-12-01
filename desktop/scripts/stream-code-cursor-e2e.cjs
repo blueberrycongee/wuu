@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 const output = path.resolve(process.env.WUU_CODE_CURSOR_OUTPUT || path.join(__dirname, '../out/stream-code-cursor'));
 fs.mkdirSync(output, { recursive: true });
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wuu-code-cursor-'));

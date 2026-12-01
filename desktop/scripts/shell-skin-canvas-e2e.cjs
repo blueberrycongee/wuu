@@ -11,7 +11,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { app, nativeImage } = require('electron');
+const { app, nativeImage } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(__dirname, '..');
 const repository = path.dirname(desktop);

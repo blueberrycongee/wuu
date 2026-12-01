@@ -7,7 +7,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawn, execFileSync } = require('node:child_process');
 const readline = require('node:readline');
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 const output = path.resolve(__dirname, '../out/personal-commands-e2e');
 fs.mkdirSync(output, {recursive:true});
 const scratch = fs.mkdtempSync(path.join(output,'run-'));
@@ -92,7 +92,7 @@ async function open(query={}){
 }
 app.whenReady().then(async()=>{
  await initialize();
- win=new BrowserWindow({width:1100,height:850,show:true,webPreferences:{contextIsolation:true,preload:path.join(__dirname,'personal-scoped-e2e-preload.cjs')}});
+ win=new BrowserWindow({width:1100,height:850,webPreferences:{contextIsolation:true,preload:path.join(__dirname,'personal-scoped-e2e-preload.cjs')}});
  win.webContents.on('console-message',(_e,level,message)=>{if(level>=2)fs.appendFileSync(path.join(output,'renderer.log'),message+'\n');});
  await open();await fill('@');
  await until(()=>document.querySelector('.composer-plugin-choices') && !document.querySelector('.composer-plugin-choices [role=status]'));

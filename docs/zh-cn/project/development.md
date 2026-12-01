@@ -28,7 +28,11 @@ macOS 源码启动器会跨 LaunchServices 保留启动终端的 `PATH`、shell/
 
 桌面安装包在 `Resources/tools` 中内置一份校验过 checksum 的固定版本 ripgrep，并把该目录追加到核心的 `PATH` 末尾，因此即使系统没有安装 `rg`，搜索工具和 agent 的 shell 命令也能使用它；`PATH` 中已有的 `rg` 优先。`make dev` 不会下载它。如需在开发时使用内置版本，先运行一次 `npm --prefix desktop run build:ripgrep`；否则核心使用 `PATH` 中的 `rg`，或回退到内置的搜索实现。
 
-构建桌面后，运行 `npm --prefix desktop run test:e2e:settings-overlay`，验证真实的
+在本机 macOS 上，常规 Electron E2E 默认在后台运行。调试时可设置
+`WUU_E2E_VISIBLE=1` 显示窗口。依赖原生焦点、窗口层级或系统截屏的测试需要接管前台，
+本机运行时须设置 `WUU_E2E_FOREGROUND=1`。CI 会自动允许前台测试。
+
+构建桌面后，在方便切换窗口时运行 `WUU_E2E_FOREGROUND=1 npm --prefix desktop run test:e2e:settings-overlay`，验证真实的
 原生设置菜单，而不是主 renderer 中隐藏的尺寸测量副本。测试检查可见边界、实际绘制
 像素、点击命中、关闭与焦点、运行中对话和草稿在设置往返后的保留，以及首次呈现确认
 丢失后的恢复。合成后端不需要模型或账户。结果、传输日志和分别采集的主界面/菜单

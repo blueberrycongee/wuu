@@ -2,6 +2,7 @@
 // session-message fixtures. No provider request or peer delivery is simulated.
 // Build the application and core first. WUU_DESKTOP_CORE selects the core and
 // WUU_SESSION_MESSAGE_OUTPUT selects evidence. Run under xvfb on Linux.
+require("./e2e-quiet.cjs").requireForeground("native keyboard focus and input routing");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

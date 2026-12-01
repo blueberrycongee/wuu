@@ -1,6 +1,7 @@
 // Native acceptance for the real browser host, observation coordinator and PiP.
 // The pages and competing application are synthetic; no account, user profile,
 // model, network, screen pixels or private window titles are inspected.
+import { requireForeground } from "./e2e-quiet.cjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +14,8 @@ import { BrowserHostCoordinator, defaultBrowserHostDeps, type BrowserHostWindowH
 import { createObservationPiPFactory } from "../src/main/browserPiPWindow";
 import { ObservationCoordinator } from "../src/main/cuaActivityWindows";
 import type { WindowRegistry } from "../src/main/windowRegistry";
+
+requireForeground("native window ordering and composed screen capture");
 
 type NativeSnapshot = { frontPID: number; coverNormalWindowZIndex: number; probeWindows: Array<{ id: number; zIndex: number; layer: number }> };
 const output = process.env.WUU_BROWSER_PIP_E2E_ARTIFACTS ?? "/tmp/wuu-browser-pip-ordering";

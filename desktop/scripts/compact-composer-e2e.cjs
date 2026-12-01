@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const root = path.resolve(__dirname, "..");
 const userData = fs.mkdtempSync(path.join(root, "out", "compact-composer-e2e-"));

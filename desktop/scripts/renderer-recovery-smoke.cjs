@@ -34,7 +34,7 @@ if (!process.versions.electron) {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 } else {
-  const { app, BrowserWindow, ipcMain } = require("electron");
+  const { app, BrowserWindow, ipcMain } = require("./e2e-quiet.cjs").testElectron();
   const directory = process.env.WUU_RENDERER_RECOVERY_DIRECTORY;
   const { installRendererRecovery, loadDevelopmentRenderer, sendToWindow } = require(path.join(directory, "recovery.cjs"));
   app.setPath("userData", path.join(directory, "profile"));

@@ -5,7 +5,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawn, spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { app, ipcMain } = require('electron');
+const { app, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 
 // Current checkout's Electron, Go core, renderer, local model and temporary data.
 const desktop = path.resolve(__dirname, '..');

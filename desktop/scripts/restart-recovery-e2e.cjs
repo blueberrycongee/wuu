@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeTheme } = require("./e2e-quiet.cjs").testElectron();
 const desktop = path.resolve(__dirname, '..');
 const output = path.join(desktop, 'out/e2e/restart-recovery');
 const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'wuu-restart-recovery-'));
@@ -56,7 +56,7 @@ async function run() {
   await require('esbuild').build({ entryPoints: [path.join(__dirname, 'resize-e2e-preload.cjs')], outfile: preload, bundle: true,
     platform: 'node', format: 'cjs', external: ['electron'], define: { 'process.env.WUU_RENDERER_E2E_EXTENSION': JSON.stringify(path.join(__dirname, 'restart-recovery-e2e-preload.cjs')) } });
   await app.whenReady(); nativeTheme.themeSource = 'light';
-  win = new BrowserWindow({ width: 1200, height: 850, show: true, webPreferences: { preload, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  win = new BrowserWindow({ width: 1200, height: 850, webPreferences: { preload, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   win.webContents.session.webRequest.onBeforeRequest(({ url }, done) => done({ cancel: /^https?:/.test(url) }));
   win.webContents.on('console-message', event => { if (event.level === 'error') report.errors.push(event.message); });
   await win.loadFile(path.join(desktop, 'out/renderer/index.html'));

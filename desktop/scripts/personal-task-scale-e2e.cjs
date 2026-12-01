@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 const output = path.resolve(process.env.WUU_TASK_SCALE_OUTPUT || path.join(__dirname, '../out/personal-task-scale-e2e'));
 const fixture = path.resolve(__dirname, '../out/personal-fixture/index.html');
 fs.mkdirSync(output, { recursive: true });

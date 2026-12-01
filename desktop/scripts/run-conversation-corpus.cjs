@@ -37,6 +37,6 @@ if (process.platform === 'darwin') {
   electron = require('electron');
 }
 run(electron, [path.join(__dirname, 'ui-tour-e2e.cjs'), ...process.argv.slice(2)], desktop, {
-  ...process.env, WUU_TOUR_CORPUS: '1', WUU_TOUR_CORE: core, WUU_E2E_HIDDEN: 'true',
+  ...process.env, WUU_TOUR_CORPUS: '1', WUU_E2E_QUIET: '1', WUU_TOUR_CORE: core,
   WUU_TOUR_OUTPUT: process.env.WUU_TOUR_OUTPUT || path.join(root, 'artifacts/conversation-corpus', new Date().toISOString().replace(/[:.]/g, '-')),
 });

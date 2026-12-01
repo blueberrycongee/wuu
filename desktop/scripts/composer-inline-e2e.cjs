@@ -2,12 +2,13 @@
 // electron scripts/composer-inline-e2e.cjs
 // Real Chromium input, production renderer/PluginHost, synthetic backend and
 // third-party provider. No model, credentials, or user workspace is used.
+const { testElectron, visible } = require("./e2e-quiet.cjs");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, BrowserWindow, protocol, ipcMain, clipboard } = require("electron");
+const { app, BrowserWindow, protocol, ipcMain, clipboard } = testElectron();
 
 const root = path.resolve(__dirname, "..");
 const renderer = process.env.WUU_E2E_RENDERER || path.join(root, "out/renderer/index.html");
@@ -182,7 +183,7 @@ app.whenReady().then(async () => {
     if (url.hostname !== "inline-completion" || !url.pathname.endsWith("/desktop.js")) return new Response("Not found", { status: 404 });
     return new Response(fs.readFileSync(path.join(__dirname, "composer-inline-e2e-plugin.mjs")), { headers: { "Content-Type": "text/javascript" } });
   });
-  win = new BrowserWindow({ width: 1200, height: 850, show: process.env.WUU_E2E_VISIBLE === "true", webPreferences: {
+  win = new BrowserWindow({ width: 1200, height: 850, show: visible, webPreferences: {
     preload: path.join(__dirname, "resize-e2e-preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false,
   } });
   win.webContents.on("console-message", ({ level, message }) => {

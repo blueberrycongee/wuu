@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from "electron";
+import { quietWindowsInstalled } from "./e2eQuietWindows.cjs";
 import { writeFile } from "node:fs/promises";
 import type { RecoveryMode, RecoverySnapshot } from "../shared/desktopRecovery";
 import { recoveryPage } from "./recoveryPage";
@@ -98,7 +99,8 @@ export function createDesktopRecovery(options: RecoveryOptions) {
     if (window && !window.isDestroyed()) { window.show(); window.focus(); return Promise.resolve(); }
     ready = false;
     fallbackShown = false;
-    window = new BrowserWindow({ title: "Wuu Recovery", width: 760, height: 820, minWidth: 360, minHeight: 480, show: true, webPreferences: { preload: options.preloadPath, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, partition: "wuu-recovery", devTools: false } });
+    window = new BrowserWindow({ title: "Wuu Recovery", width: 760, height: 820, minWidth: 360, minHeight: 480, show: !quietWindowsInstalled(app), webPreferences: { preload: options.preloadPath, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, partition: "wuu-recovery", devTools: false } });
+    if (quietWindowsInstalled(app)) window.showInactive();
     const target = window;
     target.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     target.webContents.on("will-navigate", event => event.preventDefault());

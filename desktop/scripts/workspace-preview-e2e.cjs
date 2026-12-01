@@ -383,7 +383,7 @@ if (process.argv.includes("--pdf-fixtures-only")) {
     }
   })().catch((error) => { console.error(error); process.exitCode = 1; });
 } else {
-  const { app, BrowserWindow, session } = require("electron");
+  const { app, BrowserWindow, session } = require("./e2e-quiet.cjs").testElectron();
   const run = process.env.WUU_PREVIEW_E2E_OUTPUT;
   const base = process.env.WUU_PREVIEW_E2E_URL;
   const review = process.env.WUU_PREVIEW_E2E_REVIEW;
@@ -391,7 +391,7 @@ if (process.argv.includes("--pdf-fixtures-only")) {
   process.env.HOME = path.join(run, "profile");
   app.on("window-all-closed", () => {});
   app.whenReady().then(async () => {
-    const window = new BrowserWindow({ show: true, width: 1440, height: 1000, ...(process.platform === "linux" ? { frame: false, autoHideMenuBar: true } : {}), webPreferences: { partition: "workspace-preview-e2e", contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+    const window = new BrowserWindow({ width: 1440, height: 1000, ...(process.platform === "linux" ? { frame: false, autoHideMenuBar: true } : {}), webPreferences: { partition: "workspace-preview-e2e", contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
     const logs = [];
     window.webContents.on("console-message", (event) => logs.push(event.message));
     window.webContents.on("render-process-gone", (_event, details) => { logs.push(JSON.stringify({ rendererExit: details })); console.error("rendererExit", details); });

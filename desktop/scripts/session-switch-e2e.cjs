@@ -63,7 +63,7 @@ childProcess.spawn = (...args) => {
 };
 syncBuiltinESMExports();
 const { pathToFileURL, fileURLToPath } = require('node:url');
-const { app, BrowserWindow, ipcMain, contentTracing } = prepareOnly ? {} : require('electron');
+const { app, BrowserWindow, ipcMain, contentTracing } = prepareOnly ? {} : require("./e2e-quiet.cjs").testElectron();
 const { budget, assertSample } = require('./session-switch-budget.cjs');
 const { waitForSessionContentFrame } = require('./session-switch-readiness.cjs');
 const desktop = path.resolve(__dirname, '..');

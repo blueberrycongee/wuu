@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 const desktop = path.resolve(__dirname, '..');
 const output = path.resolve(process.env.WUU_APP_CONTEXT_E2E_OUTPUT || path.join(desktop, 'out/app-context-e2e'));
 fs.mkdirSync(output, { recursive: true });
@@ -85,7 +85,7 @@ async function publish(win, next) {
   await evaluate(win, () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1150, height: 900, show: true, webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false } });
+  const win = new BrowserWindow({ width: 1150, height: 900, webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false } });
   const errors = [];
   win.webContents.on('console-message', event => { if (event.level === 'error') { errors.push(event.message); console.error('Renderer:', event.message); } });
   await win.loadFile(path.join(desktop, 'out/renderer/index.html'));

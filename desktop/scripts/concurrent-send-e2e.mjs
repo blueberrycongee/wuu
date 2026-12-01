@@ -2,6 +2,7 @@
 // Build the desktop and desktop/build/bin/wuu-core, then run:
 //   cd desktop && npx electron scripts/concurrent-send-e2e.mjs
 // IPC gates force the competing turn to win; requests still reach the real core.
+import { testElectron } from "./e2e-quiet.cjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -35,7 +36,7 @@ if (process.argv.includes('--self-test')) {
 }
 
 const { default: electron } = await import('electron');
-const { app, ipcMain } = electron;
+const { app, ipcMain } = testElectron(electron);
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.resolve(process.env.WUU_CONCURRENT_SEND_OUTPUT || path.join(desktop, 'out/e2e/concurrent-send'));
 const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'wuu-concurrent-send-'));

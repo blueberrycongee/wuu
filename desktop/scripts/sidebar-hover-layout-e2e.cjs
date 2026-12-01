@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(__dirname, "..");
 const output = path.resolve(process.env.WUU_SIDEBAR_HOVER_OUTPUT || path.join(desktop, "out/e2e/sidebar-hover"));

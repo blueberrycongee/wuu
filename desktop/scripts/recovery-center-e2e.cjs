@@ -1,5 +1,6 @@
 // Synthetic, inference-free recovery acceptance. Uses the real bundled entry,
 // preload and native menus; never reads an installed-app profile.
+const { quiet } = require("./e2e-quiet.cjs");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -58,7 +59,7 @@ try {
     menuItem.click(menuItem, undefined, {});
   }
   const window = await until(() => BrowserWindow.getAllWindows().find(win => win.webContents.getURL().startsWith('data:text/html')));
-  await until(async () => window.webContents.executeJavaScript('document.getElementById("summary")?.textContent'));
+  await until(async () => window.webContents.executeJavaScript('document.getElementById("preview")?.textContent'));
   const page = await window.webContents.executeJavaScript('({ text: document.body.innerText, preview: document.getElementById("preview").textContent, retryDisabled: document.getElementById("retry").disabled, bridge: typeof window.wuu })');
   assert.equal(page.bridge, 'undefined', 'Recovery must not expose product IPC');
   assert.equal(JSON.parse(page.preview).mode, mode);
@@ -74,7 +75,7 @@ try {
   const layout = await window.webContents.executeJavaScript('({width: innerWidth, scroll: document.documentElement.scrollWidth})');
   assert.ok(layout.scroll <= layout.width + 1, 'Recovery must not overflow horizontally');
   fs.writeFileSync(path.join(output, mode + '-narrow.png'), (await window.webContents.capturePage()).toPNG());
-  await window.webContents.executeJavaScript('document.querySelector("details").open = true; document.getElementById("export").focus(); document.getElementById("export").scrollIntoView()');
+  await window.webContents.executeJavaScript('document.getElementById("preview-toggle").click(); document.getElementById("export").focus(); document.getElementById("export").scrollIntoView()');
   await new Promise(resolve => setTimeout(resolve, 100));
   fs.writeFileSync(path.join(output, mode + '-narrow-bottom.png'), (await window.webContents.capturePage()).toPNG());
   fs.writeFileSync(path.join(output, mode + '.json'), JSON.stringify({ mode, spawns, errors, page, layout, limitation: 'Synthetic Linux headless Electron; not physical macOS acceptance.' }, null, 2));
@@ -82,7 +83,7 @@ try {
 } catch (error) { fs.writeFileSync(path.join(output, mode + '-failure.json'), JSON.stringify({ error: String(error.stack), spawns, errors }, null, 2)); clearTimeout(timer); app.exit(1); }
 });
 `);
-  const env = { ...process.env, HOME: fixture, XDG_CONFIG_HOME: path.join(fixture, 'config'), WUU_HOME: home, WUU_DESKTOP_CORE: process.env.WUU_DESKTOP_CORE || path.join(root, 'build/bin/wuu-core'), WUU_SAFE_MODE: mode === 'diagnostic' ? '1' : '0', WUU_ENABLE_CUA_MAC: '0', WUU_ENABLE_CUA_LINUX: '0', WUU_ENABLE_BROWSER: '0' };
+  const env = { ...process.env, WUU_E2E_QUIET: quiet ? "1" : "0", HOME: fixture, XDG_CONFIG_HOME: path.join(fixture, 'config'), WUU_HOME: home, WUU_DESKTOP_CORE: process.env.WUU_DESKTOP_CORE || path.join(root, 'build/bin/wuu-core'), WUU_SAFE_MODE: mode === 'diagnostic' ? '1' : '0', WUU_ENABLE_CUA_MAC: '0', WUU_ENABLE_CUA_LINUX: '0', WUU_ENABLE_BROWSER: '0' };
   delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL;
   const args = [...(process.platform === 'linux' ? ['--no-sandbox', '--ozone-platform=headless', '--ozone-override-screen-size=1440,1000'] : []), harness];
   const result = spawnSync(require('electron'), args, { env, encoding: 'utf8', timeout: 35000 });

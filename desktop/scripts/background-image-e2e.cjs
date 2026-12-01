@@ -1,6 +1,6 @@
 // Start Vite in desktop/, then run: electron scripts/background-image-e2e.cjs
 // Uses an isolated profile, synthetic images, and real IndexedDB/worker rendering.
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");

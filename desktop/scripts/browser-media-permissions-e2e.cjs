@@ -23,7 +23,7 @@ if (!process.versions.electron) {
   }
   return;
 }
-const { app, BrowserWindow, dialog, session } = require("electron");
+const { app, BrowserWindow, dialog, session } = require("./e2e-quiet.cjs").testElectron();
 const { buildSync } = require("esbuild");
 
 const root = path.resolve(__dirname, "..");

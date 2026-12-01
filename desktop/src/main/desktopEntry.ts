@@ -1,3 +1,8 @@
+import { app } from "electron";
+import { installQuietWindows } from "./e2eQuietWindows.cjs";
+
+if (process.env.WUU_E2E_QUIET === "1") installQuietWindows(app);
+
 // Select recovery before importing the product: product module constructors and
 // normal configuration must not be prerequisites for a diagnostic launch.
 // Await the selected module so Electron does not become ready before the

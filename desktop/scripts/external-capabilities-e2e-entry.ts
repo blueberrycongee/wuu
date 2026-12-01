@@ -5,7 +5,8 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer, request, type ServerResponse } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, WebContentsView, nativeImage } from 'electron';
+import electron from "electron";
+import { testElectron } from "./e2e-quiet.cjs";
 import { AppServerClientPool } from '../src/main/appServerClients';
 import { createBrowserView } from '../src/main/browserView';
 import { BrowserHostCoordinator, defaultBrowserHostDeps, type BrowserHostWindowHandle, type BrowserViewHandle } from '../src/main/browserHostWindows';
@@ -13,6 +14,8 @@ import { createObservationPiPFactory } from '../src/main/browserPiPWindow';
 import { ObservationCoordinator } from '../src/main/cuaActivityWindows';
 import type { WindowRegistry } from '../src/main/windowRegistry';
 import { APP_SERVER_PROTOCOL_VERSION, BROWSER_REVERSE_RPC_METHODS, type ActivitySession, type RuntimeContext, type ServerEvent, type Thread } from '../src/shared/protocol';
+
+const { app, BrowserWindow, WebContentsView, nativeImage } = testElectron(electron);
 
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = process.env.WUU_EXTERNAL_CAPABILITIES_FIXTURE!;
@@ -217,7 +220,7 @@ function tab(scenario: Scenario) {
 }
 async function closePreview(native = false) {
   let overlay: WebContentsView | undefined;
-  let pip: BrowserWindow | undefined;
+  let pip: Electron.BrowserWindow | undefined;
   await waitFor('visible production PiP', async () => {
     for (const win of BrowserWindow.getAllWindows().filter(win => win.isVisible())) {
       for (const child of win.contentView.children) {

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 const desktop = path.resolve(__dirname, '..');
 const output = path.resolve(process.env.WUU_RESTORATION_OUTPUT || path.join(desktop, 'out/e2e/conversation-restoration'));
 const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'wuu-conversation-restoration-'));
@@ -63,7 +63,7 @@ async function run() {
     bundle: true, platform: 'node', format: 'cjs', external: ['electron'],
     define: { 'process.env.WUU_RENDERER_E2E_EXTENSION': JSON.stringify(path.join(__dirname, 'conversation-restoration-e2e-preload.cjs')) } });
   await app.whenReady();
-  win = new BrowserWindow({ width: 1280, height: 900, show: true, webPreferences: { preload, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  win = new BrowserWindow({ width: 1280, height: 900, webPreferences: { preload, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   win.setContentSize(1280, 900);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.session.webRequest.onBeforeRequest(({ url }, done) => done({ cancel: /^https?:/.test(url) }));

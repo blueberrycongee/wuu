@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const output = path.resolve(__dirname, '../../artifacts/connection-detail-layout-e2e');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wuu-connection-layout-'));

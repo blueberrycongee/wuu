@@ -1,6 +1,7 @@
 // Product acceptance: native input -> production main/preload -> Go -> loopback
 // provider. Run with WUU_ERROR_STYLE_FONT=15 and 20 after a desktop/core build.
 // The disposable profile and synthetic diagnostics never use a real account.
+require("./e2e-quiet.cjs").requireForeground("native keyboard focus and input routing");
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

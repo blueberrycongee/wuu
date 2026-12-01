@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 const output = path.resolve(__dirname, '../out/personal-replies-e2e');
 fs.mkdirSync(output, { recursive: true });
 app.setPath('userData', fs.mkdtempSync(path.join(output, 'profile-')));
@@ -20,7 +20,7 @@ async function until(fn) {
   throw new Error(`Timed out: ${fn}`);
 }
 app.whenReady().then(async () => {
-  win = new BrowserWindow({ width: 1100, height: 800, show: true, webPreferences: { contextIsolation: true } });
+  win = new BrowserWindow({ width: 1100, height: 800, webPreferences: { contextIsolation: true } });
   await win.loadFile(path.resolve(__dirname, '../out/personal-fixture/index.html'), { query: { replies: '1' } });
   await until(() => document.querySelector('[data-wuu-plugin="personal"]'));
   await evaluate(() => document.querySelector('[data-wuu-plugin="personal"]').click());

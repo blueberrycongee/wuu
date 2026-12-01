@@ -50,7 +50,10 @@ async function main() {
       body{margin:0;padding:32px;background:var(--paper);font-size:var(--font-ui)}
       h1{font-size:20px;font-weight:500}.sidebar-account{max-width:360px;padding:12px;--sidebar-row-pad-x:12px}</style>
     </head><body><h1>Desktop update download</h1><div id="root" class="sidebar-content"></div><script src="renderer.js"></script></body></html>`);
-  fs.copyFileSync(path.join(__dirname, "desktop-update-e2e-entry.cjs"), path.join(output, "entry.cjs"));
+  await build({
+    entryPoints: [path.join(__dirname, "desktop-update-e2e-entry.cjs")], outfile: path.join(output, "entry.cjs"),
+    bundle: true, platform: "node", format: "cjs", external: ["electron", "./host.cjs"],
+  });
   fs.writeFileSync(path.join(output, "main.cjs"), `try { require("./entry.cjs"); }
     catch (error) { console.error(error); require("electron").app.exit(1); }`);
   fs.writeFileSync(path.join(output, "package.json"), JSON.stringify({ name: "wuu-update-e2e", version: "2026.10.15", main: "main.cjs" }));

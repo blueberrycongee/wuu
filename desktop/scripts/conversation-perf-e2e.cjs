@@ -10,7 +10,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, BrowserWindow, nativeTheme, ipcMain } = require("electron");
+const { app, BrowserWindow, nativeTheme, ipcMain } = require("./e2e-quiet.cjs").testElectron();
 const { once } = require("node:events");
 
 const root = path.resolve(__dirname, "..");
@@ -103,7 +103,7 @@ async function send(win) {
 app.whenReady().then(async () => {
   const largeNarrow = process.env.WUU_PERF_VARIANT === "large-narrow";
   nativeTheme.themeSource = largeNarrow ? "dark" : "light";
-  const win = new BrowserWindow({ width: largeNarrow ? 820 : 1380, height: 860, show: true, webPreferences: {
+  const win = new BrowserWindow({ width: largeNarrow ? 820 : 1380, height: 860, webPreferences: {
     preload: path.join(__dirname, "streaming-e2e-preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: false,
   } });
   win.webContents.debugger.attach("1.3");

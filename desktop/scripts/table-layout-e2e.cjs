@@ -5,7 +5,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow } = require("./e2e-quiet.cjs").testElectron();
 
 const desktop = path.resolve(__dirname, "..");
 const output = process.env.WUU_TABLE_LAYOUT_OUTPUT || path.join(desktop, "out/table-layout-e2e");
@@ -398,7 +398,7 @@ app.whenReady().then(async () => {
   const fixture = path.join(output, "threads.json");
   fs.writeFileSync(fixture, JSON.stringify(threads()));
   process.env.WUU_TABLE_LAYOUT_FIXTURE = fixture;
-  win = new BrowserWindow({ width: 1500, height: HEIGHT, show: process.env.WUU_E2E_HIDDEN !== "true", enableLargerThanScreen: true, webPreferences: {
+  win = new BrowserWindow({ width: 1500, height: HEIGHT, enableLargerThanScreen: true, webPreferences: {
     preload: path.join(__dirname, "table-layout-e2e-preload.cjs"), contextIsolation: true, sandbox: false, backgroundThrottling: false,
   } });
   await win.loadFile(path.join(desktop, "out/renderer/index.html"));

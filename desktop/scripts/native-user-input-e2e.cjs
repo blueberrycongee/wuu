@@ -7,7 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { app } = require('electron');
+const { app } = require("./e2e-quiet.cjs").testElectron();
 const desktop = path.resolve(__dirname, '..');
 const output = path.resolve(process.env.WUU_INPUT_OUTPUT || path.join(desktop, 'out/native-user-input-e2e'));
 fs.mkdirSync(output, { recursive: true });
