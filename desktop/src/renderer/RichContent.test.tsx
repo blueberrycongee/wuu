@@ -503,9 +503,23 @@ describe("RichContent code block", () => {
     expect(container.querySelector(".rich-code code span")).not.toBeNull();
   });
 
+  it.each(["", "plaintext", "text", "unknown-language", "__proto__"])(
+    "offers only copy for oversized code without a syntax highlighter (%s)",
+    async (language) => {
+      const body = "const item = 42;\n".repeat(600);
+      render(<RichContent text={"```" + language + "\n" + body + "```"} />);
+
+      const buttons = container.querySelectorAll<HTMLButtonElement>(".rich-code-block button");
+      expect(buttons).toHaveLength(1);
+      await act(async () => { buttons[0].click(); });
+      expect(writeTextMock).toHaveBeenCalledWith(body.trimEnd());
+      expect(container.querySelector(".rich-code code")?.childElementCount).toBe(0);
+    },
+  );
+
   it("does not offer highlighting for a code block past the hard limit", () => {
     const body = "x".repeat(100_001);
-    render(<RichContent text={"```\n" + body + "\n```"} />);
+    render(<RichContent text={"```javascript\n" + body + "\n```"} />);
 
     expect(container.querySelector(".rich-code-highlight")).toBeNull();
     expect(container.querySelector(".rich-code code span")).toBeNull();

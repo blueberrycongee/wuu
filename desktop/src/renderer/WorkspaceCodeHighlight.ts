@@ -102,13 +102,18 @@ function escapeHtml(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
+export function syntaxHighlightLanguage(language: string): string | undefined {
+  const normalized = language.trim().toLowerCase();
+  const resolved = Object.hasOwn(LANGUAGE_BY_EXTENSION, normalized) ? LANGUAGE_BY_EXTENSION[normalized] : normalized;
+  const grammar = hljs.getLanguage(resolved);
+  return grammar && grammar !== hljs.getLanguage("plaintext") ? resolved : undefined;
+}
+
 export function highlightCode(language: string, text: string): HighlightedWorkspaceCode {
   if (text.length > CODE_HIGHLIGHT_HARD_LIMIT) {
     return { html: escapeHtml(text), language: "plaintext" };
   }
-  const normalizedLanguage = language.trim().toLowerCase();
-  const resolvedLanguage = LANGUAGE_BY_EXTENSION[normalizedLanguage] ?? normalizedLanguage;
-  const supportedLanguage = hljs.getLanguage(resolvedLanguage) ? resolvedLanguage : "plaintext";
+  const supportedLanguage = syntaxHighlightLanguage(language) ?? "plaintext";
   return {
     html: hljs.highlight(text, {
       language: supportedLanguage,
