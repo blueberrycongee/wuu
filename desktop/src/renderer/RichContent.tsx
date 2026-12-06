@@ -5,7 +5,7 @@ import { useOptionalPreviewContent } from "./PreviewContentContext";
 import { useBrowserControls } from "./BrowserControlsContext";
 import { imageTarget, resolvePreviewResourceURL } from "./PreviewResourceURL";
 import { Children, createContext, useContext, cloneElement, isValidElement, memo, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Github, Globe2, Mail } from "./WuuIcons";
+import { Code2, Github, Globe2, Mail } from "./WuuIcons";
 import ReactMarkdown, { defaultUrlTransform, type Components, type UrlTransform } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
@@ -45,6 +45,7 @@ import {
   CODE_HIGHLIGHT_HARD_LIMIT,
   highlightCode,
   shouldHighlightCode,
+  syntaxHighlightLanguage,
 } from "./WorkspaceCodeHighlight";
 
 const markdownRemarkPlugins = [remarkGfm, remarkMath, remarkCurrencyMath, remarkMathDelimiters, remarkCjkAutolinkBoundary, remarkCjkStrongBoundary];
@@ -482,17 +483,23 @@ export function RichCodeBlock({
       {cursor && codeBody !== displayedCode ? "\n" : null}
     </>
   );
-  const oversized = displayedCode.length > CODE_HIGHLIGHT_CHAR_LIMIT;
-  const canReveal = oversized && displayedCode.length <= CODE_HIGHLIGHT_HARD_LIMIT && !highlight;
+  const pendingHighlight = displayedCode.length > CODE_HIGHLIGHT_CHAR_LIMIT
+    && !highlight
+    && Boolean(syntaxHighlightLanguage(language));
+  const canReveal = pendingHighlight && displayedCode.length <= CODE_HIGHLIGHT_HARD_LIMIT;
+  const highlightLabel = t("rich.highlightCode");
   const highlightControl = canReveal ? (
-    <button
-      type="button"
-      className="rich-code-highlight"
-      onClick={() => setRevealedText(displayedCode)}
-    >
-      {t("rich.highlightCode")}
-    </button>
-  ) : oversized && !highlight ? (
+    <Tooltip content={highlightLabel} asChild>
+      <button
+        type="button"
+        className="rich-code-highlight"
+        aria-label={highlightLabel}
+        onClick={() => setRevealedText(displayedCode)}
+      >
+        <Code2 size={14} />
+      </button>
+    </Tooltip>
+  ) : pendingHighlight ? (
     <span className="rich-code-plain-note">{t("rich.codePlainOnly")}</span>
   ) : null;
   // Two layouts:
@@ -528,33 +535,18 @@ export function RichCodeBlock({
     );
   }
   return (
-    <div className={`rich-code-block${highlightControl ? "" : " rich-code-block--no-header"}`}>
-      {highlightControl ? (
-        <div className="rich-code-header">
-          {highlightControl}
-          <MessageCopyButton
-            getText={() => code}
-            className="rich-code-copy"
-            iconSize={13}
-            idleLabel={t("rich.copyCode")}
-            copiedLabel={t("rich.codeCopied")}
-            failedLabel={t("rich.copyFailed")}
-          />
-        </div>
-      ) : null}
+    <div className="rich-code-block rich-code-block--no-header">
       <pre className="rich-code">
         {highlightedCode}
       </pre>
-      {highlightControl ? null : (
-        <MessageCopyButton
-          getText={() => code}
-          className="rich-code-copy"
-          iconSize={13}
-          idleLabel={t("rich.copyCode")}
-          copiedLabel={t("rich.codeCopied")}
-          failedLabel={t("rich.copyFailed")}
-        />
-      )}
+      <MessageCopyButton
+        getText={() => code}
+        className="rich-code-copy"
+        iconSize={13}
+        idleLabel={t("rich.copyCode")}
+        copiedLabel={t("rich.codeCopied")}
+        failedLabel={t("rich.copyFailed")}
+      />
     </div>
   );
 }

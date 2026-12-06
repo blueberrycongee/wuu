@@ -3922,19 +3922,13 @@
 }
 
 .rich-code-highlight {
-  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
   margin-right: 8px;
   padding: 0;
   border: 0;
-  background: none;
-  color: var(--ink-tertiary);
-  font: inherit;
   cursor: pointer;
-}
-
-.rich-code-highlight:hover,
-.rich-code-highlight:focus-visible {
-  color: var(--ink);
 }
 
 .rich-code-highlight + .rich-code-copy,
@@ -3950,9 +3944,9 @@
   user-select: none;
 }
 
+.rich-code-highlight,
 .rich-code-copy {
   margin-left: auto;
-  --message-copy-rest-transform: none;
   width: 24px;
   height: 24px;
   background: none;
@@ -3964,18 +3958,22 @@
   transition: color var(--motion-fast) var(--ease-out);
 }
 
+.rich-code-copy {
+  --message-copy-rest-transform: none;
+}
+
 /* Even glyph in the 24px box keeps --rich-code-copy-glyph-offset whole. */
 .message-copy-button.rich-code-copy > svg {
   width: 14px;
   height: 14px;
 }
 
-.rich-code-block:hover .rich-code-copy,
-.rich-code-copy:focus-visible {
+.rich-code-block:hover :is(.rich-code-highlight, .rich-code-copy),
+:is(.rich-code-highlight, .rich-code-copy):focus-visible {
   color: var(--ink-tertiary);
 }
 
-.rich-code-copy:hover {
+:is(.rich-code-highlight, .rich-code-copy):hover {
   color: var(--ink);
 }
 

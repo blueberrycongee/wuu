@@ -725,7 +725,7 @@
     {
       "name": "unanchored:turns.css",
       "synthetic": true,
-      "rows": 447
+      "rows": 445
     },
     {
       "name": "unanchored:video-attachment.css",
@@ -2229,10 +2229,9 @@
     {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":".rich-code-block","prop":"background","variable":"--message-flow-card-bg","status":"bridged","tokens":["--wuu-color-surface"]},
     {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":".rich-code-block","prop":"border","variable":"--message-flow-card-border","status":"bridged","tokens":["--wuu-color-border-subtle"]},
     {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":".rich-code-block","prop":"box-shadow","variable":"--message-flow-card-shadow","status":"bridged","tokens":["--wuu-elevation-panel"]},
-    {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":".rich-code-copy","prop":"color","variable":"--ink-muted","status":"bridged","tokens":["--wuu-color-canvas","--wuu-color-text-muted"]},
     {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":".rich-code-copy.failed","prop":"color","variable":"--danger","status":"bridged","tokens":["--wuu-color-danger"]},
     {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":".rich-code-header","prop":"background","variable":"--message-flow-card-header-bg","status":"bridged","tokens":["--wuu-color-surface"]},
-    {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":".rich-code-highlight","prop":"color","variable":"--ink-tertiary","status":"bridged","tokens":["--wuu-color-canvas","--wuu-color-text-muted"]},
+    {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":".rich-code-highlight, .rich-code-copy","prop":"color","variable":"--ink-muted","status":"bridged","tokens":["--wuu-color-canvas","--wuu-color-text-muted"]},
     {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":".rich-code-language","prop":"color","variable":"--ink-tertiary","status":"bridged","tokens":["--wuu-color-canvas","--wuu-color-text-muted"]},
     {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":".rich-code-plain-note","prop":"color","variable":"--ink-tertiary","status":"bridged","tokens":["--wuu-color-canvas","--wuu-color-text-muted"]},
     {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":".rich-content :not(pre) > code","prop":"background","variable":"--surface-chip","status":"bridged","tokens":["--wuu-color-surface-muted"]},
@@ -2436,6 +2435,7 @@
     {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":"pre","prop":"background","variable":"--surface-1","status":"bridged","tokens":["--wuu-color-surface"]},
     {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":"pre","prop":"border-bottom","variable":"--hairline-soft","status":"bridged","tokens":["--wuu-border-subtle","--wuu-color-text"]},
     {"anchor":"unanchored:turns.css","state":"default","file":"turns.css","selector":"pre","prop":"color","variable":"--pre-text-color","status":"bridged","tokens":["--wuu-color-text"]},
+    {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":":is(.rich-code-highlight, .rich-code-copy):hover","prop":"color","variable":"--ink","status":"bridged","tokens":["--wuu-color-text"]},
     {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".activity-toggle:hover","prop":"color","variable":"--activity-toggle-hover-color-alt","status":"bridged","tokens":["--wuu-color-text-muted"]},
     {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".artifact-preview-actions button:hover","prop":"background","variable":"--surface-2","status":"bridged","tokens":["--wuu-color-surface-muted"]},
     {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".artifact-preview-actions button:hover","prop":"color","variable":"--ink","status":"bridged","tokens":["--wuu-color-text"]},
@@ -2461,9 +2461,7 @@
     {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".message-image-remove:hover, .message-file-remove:hover","prop":"color","variable":"--ink","status":"bridged","tokens":["--wuu-color-text"]},
     {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".process-surface-fold.has-details > .process-surface-row:hover, .process-surface-fold.has-details > .process-surface-row:focus-visible","prop":"color","variable":"--activity-toggle-hover-color","status":"bridged","tokens":["--wuu-color-text-muted"]},
     {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".project-empty-actions button:hover","prop":"background","variable":"--project-empty-actions-hover-bg","status":"bridged","tokens":["--wuu-color-surface"]},
-    {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".rich-code-block:hover .rich-code-copy, .rich-code-copy:focus-visible","prop":"color","variable":"--ink-tertiary","status":"bridged","tokens":["--wuu-color-canvas","--wuu-color-text-muted"]},
-    {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".rich-code-copy:hover","prop":"color","variable":"--ink","status":"bridged","tokens":["--wuu-color-text"]},
-    {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".rich-code-highlight:hover, .rich-code-highlight:focus-visible","prop":"color","variable":"--ink","status":"bridged","tokens":["--wuu-color-text"]},
+    {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".rich-code-block:hover :is(.rich-code-highlight, .rich-code-copy), :is(.rich-code-highlight, .rich-code-copy):focus-visible","prop":"color","variable":"--ink-tertiary","status":"bridged","tokens":["--wuu-color-canvas","--wuu-color-text-muted"]},
     {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".rich-link:hover, .rich-file-link:focus-visible","prop":"color","variable":"--rich-link-hover-color","status":"bridged","tokens":["--wuu-color-link-hover","--wuu-color-text"]},
     {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".session-message-source:hover:not(:disabled)","prop":"background","variable":"--message-flow-card-hover-bg","status":"bridged","tokens":["--wuu-color-surface-muted"]},
     {"anchor":"unanchored:turns.css","state":"hover","file":"turns.css","selector":".turn-artifact-gallery-toolbar .icon-button:is(:hover, :active):not(:disabled)","prop":"color","variable":"--artifact-gallery-control-fg-hover","status":"unbridged","tokens":[]},
